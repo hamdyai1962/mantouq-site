@@ -32,7 +32,7 @@ async function once(m,body,{signal,onText}={}){
     const ctl=new AbortController,stop=()=>ctl.abort();signal?.addEventListener('abort',stop,{once:true});const slow=setTimeout(stop,120000);
     try{return[await fetch(url,{method:'POST',signal:ctl.signal,headers:{'content-type':'application/json',...(cfg?.key?{authorization:'Bearer '+cfg.key}:{})},body:JSON.stringify({model:id,stream:true,temperature:.2,max_tokens:4000,...body,...extra})}),()=>{clearTimeout(slow);signal?.removeEventListener('abort',stop)}]}
     catch(e){clearTimeout(slow);if(signal?.aborted)throw err('cancelled');throw e}};
-  const soft=mine||plain[m]?{}:{reasoning_effort:'low'};
+  const soft=mine||plain[m]||body.reasoning_effort?{}:{reasoning_effort:'low'};
   let r,done;
   try{[r,done]=await send(soft)}
   catch(e){if(e.code==='cancelled')throw e;if(!mine&&road==='direct'&&e instanceof TypeError){road='proxy';mem('road','proxy');[r,done]=await send(soft)}else throw err('upstream_error',null,e)}
@@ -53,14 +53,14 @@ async function run(role,body,o={}){
     catch(e){if(e.code==='cancelled')throw e;own1=e;if(e.code!=='rate_limited'||i)break;o.step?.('أنتظر دوري عند الخدمة','20 ثانية');await wait(20000,o.signal)}
   if(own1)o.step?.('النموذج الخاص لم يرد','أجرب غيره');
   for(let i=0;i<9;i++){let m;try{m=await pick(role,{...o,skip})}catch(e){if(e.code==='cancelled')throw e;throw own1||(last&&last.code!=='rate_limited'&&skip.size>=TEAM[role].length?last:err('need_engine'))}
-    try{const r=await once(m,body,o);if(r.text||r.calls.length)return r;last=err('empty_completion')}
+    try{const r=await once(m,body,o);if(r.text||r.calls.length)return r;last=err('empty_completion');if(o.short&&body.reasoning_effort!=='none'){body={...body,reasoning_effort:'none'};continue}}
     catch(e){if(e.code==='cancelled')throw e;last=e;if(e.code==='prompt_too_large')throw e}
     skip.add(m)}
   throw own1||last||err('upstream_error');
 }
 /** إكمال الرد إن انقطع لبلوغ حد الطول. */
 async function full(role,messages,o={}){
-  let text='',r;for(let i=0;i<5;i++){const base=text;r=await run(role,{messages:i?fold([...messages,{role:'assistant',content:text},{role:'user',content:'أكمل من آخر حرف كتبته مباشرة، بلا إعادة ولا مقدمة.'}]):messages,...(o.short?{max_tokens:1400,temperature:role==='chat'?.6:.2}:{})},{...o,onText:o.onText&&(x=>o.onText({text:base+x.text,delta:x.delta}))});text=base+r.text;if(r.fin!=='length'||o.short)break}
+  let text='',r;for(let i=0;i<5;i++){const base=text;r=await run(role,{messages:i?fold([...messages,{role:'assistant',content:text},{role:'user',content:'أكمل من آخر حرف كتبته مباشرة، بلا إعادة ولا مقدمة.'}]):messages,...(o.short?role==='quick'?{max_tokens:4500,temperature:.2}:{max_tokens:own()?3000:700,temperature:role==='chat'?.5:.1,...(own()?{}:{reasoning_effort:'none'})}:{})},{...o,onText:o.onText&&(x=>o.onText({text:base+x.text,delta:x.delta}))});text=base+r.text;if(r.fin!=='length'||o.short)break}
   return{text,truncated:r.fin==='length',model:r.model}}
 
 /* ——— الوكلاء ——— */

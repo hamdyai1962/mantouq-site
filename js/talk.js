@@ -64,8 +64,7 @@ export function plan(q,{files=0,matter=false,last=null,mode='answer'}={}){
   if(last?.want&&n>2)return{k:'law',q:last.want==='?'?q:`اكتب ${last.want}. التفاصيل: ${q}`};
   const L=lawful(q);
   for(const[re,say,chips,max]of SAY){const m=f.match(re);if(m&&(L<2||re===BARE)&&n<=(max||16)&&(L===0||re===BARE||/محامي|قدراتك|استشاره/.test(re.source)))return{k:'say',text:say(m),chips,...(re===BARE?{want:m[1]}:/استشاره/.test(re.source)?{want:'?'}:{})}}
-  if(L)return{k:'law',sure:L>1};
-  if(last&&last.lines&&n<=14&&FOLLOW.test(f))return{k:'law',follow:true};
+  const F=last&&(last.lines||last.quick)&&n<=16&&FOLLOW.test(f)&&!(L&&/^(?:ايه|هل|ازاي|فين|امتي|مين|كام|راجع)(?: |$)/.test(f));if(L||F)return{k:'law',sure:L>1,follow:!!F};
   return{k:'chat',maybe:matter};
 }
 /* ——— التواريخ من الكلام ——— */

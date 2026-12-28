@@ -34,6 +34,7 @@ export const TEAM={
   // الدردشة والإجابة السريعة لكل زائر بلا مفتاح: Qwen3.8 يقبل طلبين في الدقيقة، بحد ألف حرف للرسالة
   chat:['qwen38'],
   quick:['qwen38'],
+  terms:['qwen38'],
   see:['qwenVL','qwenL','gemma','qwen38','deepseek','qwen36','mistral'],
   hear:'whisper-large-v3'
 };

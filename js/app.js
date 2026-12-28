@@ -132,20 +132,21 @@ async function ask(q,o={}){
   let p=hit?{k:'cmd'}:conv.court&&!o.mode?{k:'court'}:o.force||o.facts?.length||scope==='reverse'?{k:'law'}:plan(q,{files:files.length,last,mode:t.mode,matter:!!m});
   // العنوان يتبع أهم ما في المحادثة: السؤال القانوني يغلب الدردشة، والدردشة تغلب التحية
   const rank={cmd:0,say:0,chat:1,court:1,law:2}[p.k];if(!conv.named&&before.length&&rank>(conv.rank||0)){conv.title=clip(q,60);$('#topName').textContent=conv.title}conv.rank=Math.max(conv.rank||0,rank);
+  if(brain.sample?.open)brain.sample.step=step;
   try{
     if(p.k==='cmd'){const r=await hit.c.run(hit.m,q);t.cmd=hit.c.id;if(r===null||!conv){busy=null;if(conv){conv.turns=conv.turns.filter(x=>x!==t);el.remove()}sync();return}t.say=r.text;t.chips=r.chips;t.refs=r.refs;if(r.undo){const end=setTimeout(()=>{el.undo=null;if(!busy)el.update()},30000);el.undo=()=>{clearTimeout(end);r.undo();t.say='رجعت في الأمر ده.';t.chips=null;el.update();keep()}}}
     else if(p.k==='say'){t.say=p.text;t.chips=p.chips;t.want=p.want}
     else if(p.k==='chat'||p.k==='court'){
       if(!brain.sample)await Promise.race([ready,new Promise(r=>setTimeout(r,6000))]);
       if(!brain.sample)t.say=window.claude?.open?'مش قادر أوصل للنموذج دلوقتي. تأكد من الإنترنت وجرّب تاني.':'أنا سامعك، بس عشان أتكلم براحتي لازم تفتح الصفحة وإنت مسجل في Claude وتوافق على استخدامه.';
-      else{brain.sample.step=step;const r=await brain.chat(q,{history:past_,signal:sig,matter:m,court:conv.court,onText:v=>{t.say=v;el.update()}});if(r.law){t.say=undefined;p={k:'law'}}else{t.say=r.text;t.by=r.model||'';if(conv.court&&conv.aloud)voice.say(r.text)}}}
+      else{const r=await brain.chat(q,{history:past_,signal:sig,matter:m,court:conv.court,onText:v=>{t.say=v;el.update()}});if(r.law){t.say=undefined;p={k:'law'}}else{t.say=r.text;t.by=r.model||'';if(conv.court&&conv.aloud)voice.say(r.text)}}}
     if(p.k==='law'){const full=p.q||q;
       await engine.init();t.v=engine.core.v;await store.loadFiles();for(const f of files)await store.putFile({name:f.name,text:f.text,pages:f.pages||0,kind:f.kind||'',uncertain:f.uncertain||0,conv:conv.id,matter:conv.matter||''});
       if(!brain.sample)await Promise.race([ready,new Promise(r=>setTimeout(r,6000))]);
       const mine=store.files(f=>f.conv===conv.id||conv.matter&&f.matter===conv.matter);
       if(t.scope==='reverse'){const r=await engine.search(q,{k:8});t.near=r.hits.filter(x=>x.u).map(x=>x.u.u);el.near=r;step('قارنت بالنصوص المحفوظة',`${t.near.length} الأقرب`);const f=r.hits.find(x=>x.u);t.lines=[{k:'رأي',t:f?`أقرب نص محفوظ عندي هو ${place(f.d,f.u)}. افتحه وقارن لفظه باللي معاك.`:'مالقيتش النص ده في المكتبة المحفوظة.',ids:[],bad:[]}];el.update();if(brain.sample){step('أبحث عن الأصل في الويب');el.webbing=true;el.update();try{t.web=await brain.reverse(q,sig);t.webTitle='أصل النص'}catch(e){if(e.code==='cancelled')throw e;t.webErr=true}el.webbing=false}}
       else{
-        const lastLaw=before.filter(x=>x.lines||x.quick).at(-1),opt={history:past_,files:mine,matter:m,facts:t.facts,scope:t.scope,deep:t.scope==='deep',mode:t.mode,updates,signal:sig,follow:p.follow&&lastLaw?lastLaw.q:'',onStep:step,onCtx:c=>{el.ctx=c},onNear:n=>{el.near=n},onUpdate:p=>{if(p.quick)t.quick=p.quick;else{t.lines=p.lines;t.doc=p.doc}el.update()}};
+        const lastLaw=before.filter(x=>x.lines||x.quick).at(-1),opt={history:past_,files:mine,matter:m,facts:t.facts,scope:t.scope,deep:t.scope==='deep',mode:t.mode,updates,signal:sig,follow:p.follow&&lastLaw?lastLaw.q:'',prior:p.follow&&lastLaw?.v===engine.core?.v?(lastLaw.quick?.ids||Object.keys(lastLaw.cites||{})).map(i=>+i.slice(1)).filter(u=>u<9e6):[],onStep:step,onCtx:c=>{el.ctx=c},onNear:n=>{el.near=n},onUpdate:p=>{if(p.quick)t.quick=p.quick;else{t.lines=p.lines;t.doc=p.doc}el.update()}};
         const draft=/^(?:اكتب|صيغ|صغ|حرر|جهز|اعمل)/.test(flat(full))&&lawful(full)>1,want=low&&!o.full&&!mine.length&&t.mode==='answer'&&t.scope!=='deep'&&!draft;let r;
         try{r=await brain.ask(full,{...opt,lite:want})}catch(e){if(want||!low||!NOAI.has(e?.code)||t.mode!=='answer'||draft){if(e.near)el.near=e.near;throw e}t.lines=null;t.doc=null;r=await brain.ask(full,{...opt,lite:true})}
         el.near=r.near;t.near=r.near.hits.filter(x=>x.u).map(x=>x.u.u);el.ctx=r.ctx;t.by=r.model||r.quick?.model||'';
