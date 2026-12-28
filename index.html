@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>عمدة القانون</title>
+<meta name="description" content="عمدة القانون: باحث قانوني للقانون المصري. اسأل بالعامية أو الفصحى، وكل جملة في الإجابة مربوطة بنصها من القوانين واللوائح والأحكام.">
+<meta name="claude:search" content="عمدة القانون: مساعد بحث قانوني متخصص في القانون المصري. مربع دردشة واحد يجيب من نصوص القوانين واللوائح وأحكام الدستورية العليا والنقض، ويربط كل جملة بالمادة التي تسندها، ويفحص الملفات ويصوغ المذكرات بصيغة Word وPDF. خلفية زرقاء بنصوص عربية متحركة. Egyptian law AI assistant, legal research, court rulings search.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300..800&family=Amiri:wght@400;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<symbol id="logo" viewBox="0 0 48 48"><path d="M37 24a13 13 0 1 0-4.6 9.900" fill="none" stroke="currentColor" stroke-width="5.400" stroke-linecap="round"/><path d="M24 24H3" stroke="#FFD15C" stroke-width="5.400" stroke-linecap="round"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M3.500 7.500v10a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-6l-2-2.500h-5a2 2 0 0 0-2 2z"/></symbol><symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/></symbol>
+<symbol id="wave" viewBox="0 0 24 24"><path d="M3 12h4l2.500-6 4.500 12 2.500-6H21"/></symbol><symbol id="cal" viewBox="0 0 24 24"><rect x="4" y="5.500" width="16" height="14.500" rx="2.500"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></symbol><symbol id="gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+<symbol id="clip" viewBox="0 0 24 24"><path d="m20 11.500-8 8a5 5 0 0 1-7-7l8.500-8.500a3.300 3.300 0 0 1 4.700 4.700L9.700 17.200a1.700 1.700 0 0 1-2.400-2.400l7.200-7.200"/></symbol><symbol id="scope" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5.500 5 11.500 0 17M12 3.500c-5 5.500-5 11.500 0 17"/></symbol>
+<symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3.500" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></symbol><symbol id="book" viewBox="0 0 24 24"><path d="M12 6.500C10 5 7 4.500 4 4.500v13c3 0 6 .5 8 2 2-1.500 5-2 8-2v-13c-3 0-6 .5-8 2zM12 6.500v13"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol><symbol id="bars" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
+</defs></svg>
+<nav class="rail" id="rail" aria-label="القائمة">
+  <button class="row brand" data-do="rail" aria-expanded="false" aria-label="فتح القائمة أو طيها"><svg class="i" style="width:26px;height:26px"><use href="#logo"/></svg><span>عمدة القانون</span></button>
+  <button class="row" data-go="home"><svg class="i"><use href="#plus"/></svg><span>محادثة جديدة</span></button>
+  <button class="row" data-go="lib"><svg class="i"><use href="#book"/></svg><span>المكتبة والبحث</span></button>
+  <button class="row" data-go="cases"><svg class="i"><use href="#folder"/></svg><span>القضايا والملفات</span></button>
+  <button class="row" data-go="time"><svg class="i"><use href="#clock"/></svg><span>آلة الزمن</span></button>
+  <button class="row" data-go="dates"><svg class="i"><use href="#cal"/></svg><span>المواعيد</span></button>
+  <button class="row" data-go="pulse"><svg class="i"><use href="#wave"/></svg><span>الجديد في القانون</span><em class="badge" id="newCount" hidden></em></button>
+  <div class="past" id="past"></div>
+  <claude-share></claude-share>
+  <button class="row" data-do="theme"><svg class="i"><use href="#moon"/></svg><span>الوضع الليلي</span></button>
+  <button class="row" data-go="prefs"><svg class="i"><use href="#gear"/></svg><span>الذاكرة والإعدادات</span></button>
+</nav>
+<button class="scrim" data-do="rail" aria-label="إغلاق القائمة" tabindex="-1"></button>
+<button class="menu" data-do="rail" aria-label="القائمة"><svg class="i"><use href="#bars"/></svg></button>
+<main>
+  <section class="home" id="home">
+    <div class="wall" id="wall" aria-hidden="true"></div>
+    <div class="ask">
+      <h1>إيه المسألة اللي تحب نراجعها؟</h1>
+      <form class="composer" data-form="home">
+        <textarea id="q" rows="2" aria-label="اكتب مسألتك" placeholder="اكتب بالعامية أو الفصحى، أو ارفع أوراقك"></textarea>
+        <ul class="files" hidden></ul>
+        <div class="tools">
+          <button type="button" class="tool" data-do="attach" aria-label="إرفاق ملفات"><svg class="i"><use href="#clip"/></svg><span class="t">إرفاق</span></button>
+          <button type="button" class="tool" data-do="mic" aria-label="إملاء صوتي" hidden><svg class="i"><use href="#mic"/></svg></button>
+          <button type="button" class="tool" data-do="scope" aria-label="نطاق البحث"><svg class="i"><use href="#scope"/></svg><span class="t" data-scope></span></button>
+          <button class="send" disabled>اسأل</button>
+        </div>
+      </form>
+      <p class="heard" id="heard" aria-live="polite"></p>
+      <div class="tries">
+        <button data-fill="المورّد فسخ عقد التوريد من غير إنذار. موقفي إيه؟">فسخ من غير إنذار</button>
+        <button data-fill="ميعاد رفع دعوى إلغاء قرار إداري، ومتى يلزم التظلم قبلها؟">ميعاد دعوى الإلغاء</button>
+        <button data-go="time">أي قانون كان ساري يومها؟</button>
+      </div>
+    </div>
+  </section>
+  <section class="work" id="work" hidden>
+    <div class="talk"><div class="bar"><label>القضية <select id="matterSel"></select></label></div><div id="turns" aria-live="polite"></div></div>
+    <aside class="source" id="source" aria-label="السند"></aside>
+    <div class="dock"><form class="composer" data-form="dock"><textarea id="q2" rows="1" aria-label="أكمل المحادثة" placeholder="أكمل، أو اطلب مذكرة"></textarea><ul class="files" hidden></ul><div class="tools">
+      <button type="button" class="tool" data-do="attach" aria-label="إرفاق ملفات"><svg class="i"><use href="#clip"/></svg></button><button type="button" class="tool" data-do="mic" aria-label="إملاء صوتي" hidden><svg class="i"><use href="#mic"/></svg></button>
+      <button type="button" class="tool" data-do="scope" aria-label="نطاق البحث"><svg class="i"><use href="#scope"/></svg><span class="t" data-scope></span></button><button class="send" disabled>اسأل</button></div></form></div>
+  </section>
+  <section class="page" id="lib" hidden></section>
+  <section class="page" id="cases" hidden></section>
+  <section class="time" id="time" hidden></section>
+  <section class="page" id="dates" hidden></section>
+  <section class="page" id="pulse" hidden></section>
+  <section class="page" id="prefs" hidden></section>
+</main>
+<input type="file" id="picker" multiple hidden>
+<div class="toast" id="toast" role="status"></div>
+<dialog id="dlg"></dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
