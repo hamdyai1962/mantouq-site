@@ -74,6 +74,9 @@ async function once(m,body,{signal,onText}={}){
 /** يجرب نماذج الوكيل بالترتيب حتى ينجح واحد. */
 async function run(role,body,o={}){
   const skip=new Set(o.other?Object.keys(MODELS).filter(k=>MODELS[k].n===o.other):[]),c=strong(),mine=c&&!(o.other&&c.eye)&&(role!=='see'||c.eye)?c:null;let last,own1;
+  // كاتب الرد: لا ينتظر نموذجًا معلقًا، بل يتسلم الكتابة غيره
+  if(role==='write'&&mine&&google(mine)&&!o.short){const pick1=mine.hub?null:mine.model,F=[...(pick1?[{c:mine,model:pick1}]:[]),...field(PENS).filter(x=>x.model!==pick1)];if(F.length>1)try{return await race(F,body,o.signal,{role,gap:14000,cap:110000,onText:o.onText||(()=>{})})}
+    catch(e){if(['cancelled','prompt_too_large','day_limit'].includes(e.code))throw e;throw Object.assign(err(e.code==='bad_key'?'bad_key':'strong_busy',e.text),{status:e.status})}}
   // نموذج قوي: يحاول به، ثم ببدائله عند الخدمة نفسها إن بلغ حده أو تعطل
   if(mine){const b=tune(mine,role,body),alts=[b._model,...(google(mine)&&!mine.hub?FREE.alt.filter(x=>x!==(b._model||mine.model)):[undefined])];
     for(const[i,alt]of alts.entries())for(let k=0;k<2;k++){try{const r=await once(mine,alt?{...b,_model:alt,...(b.reasoning_effort==='minimal'&&alt!=='gemini-helium'?{reasoning_effort:'low'}:{})}:b,o);if(r.text||r.calls.length)return r;own1=err('empty_completion')}
@@ -136,11 +139,11 @@ async function agree(L,msgs,tools,{signal,step,max,onText}){
   o.skip=A.map(a=>!a);const add=evidence(got,max?90000:30000),ev=base+add,said=A.map((a,i)=>[a,B[i]]).filter(x=>x[0]);
   const talk=said.length?'\n\nمحضر مجلس من نماذج مختلفة درس كل منها المسألة وحده:\n'+said.map(([a,b],i)=>`— العضو ${i+1}\n${clip(a,2200)}${b?`\nبعد النقاش:\n${clip(b,1500)}`:''}`).join('\n\n')+'\n\nأنت رئيس المجلس. اكتب الرد الذي يمكن أن يوافق عليه الجميع لأنه ثابت بالنصوص، لا لأنه وسط بين الآراء. خذ من كل عضو ما ثبت، واترك ما لا سند له. ما بقي محل خلاف حقيقي فاذكره في «خصم» أو «لو» أو «فجوة». لا تذكر المجلس ولا الأعضاء في الإجابة.':'';
   const body=toWrite(msgs,add,talk);step?.('الكاتب','');let how='first';let r=await full('write',body,{signal,step,onText}),V=await C.vote(L,q,r.text,ev,o),n=1;
-  while(C.tally(V).no&&n<(max?3:2)&&Date.now()-t0<(max?420000:45000)){step?.('المجلس يعدّل','');
+  while(C.tally(V).no&&n<(max?3:2)&&Date.now()-t0<(max?420000:60000)){step?.('المجلس يعدّل','');
     const v=await full('write',fold([...body,{role:'assistant',content:r.text},{role:'user',content:'عُرض الرد على المجلس، وهذه الاعتراضات:\n'+V.filter(x=>x.at==='no').map((x,i)=>`${i+1}. ${x.why||'اعتراض بلا سبب مكتوب'}`).join('\n')+'\n\nافحص كل اعتراض على النصوص. إن صح فعدّل الرد به. وإن لم يصح فأبقِ رأيك واذكر النقطة بأمانة في «خصم» أو «فجوة». أعد كتابة الإجابة كاملة بالصيغة نفسها، ولا تذكر المجلس ولا المراجعة.'}]),{signal,step,onText}).catch(e=>{if(e.code==='cancelled')throw e;return null});
     if(!v||!/(?:رأي|رد|مستند)\s*:/.test(v.text))break;r=v;V=await C.vote(L,q,r.text,ev,o);n++}
   // ما زال الخلاف قائمًا: لا يُفرض اتفاق على حكم واحد، بل يُكتب الخلاف نفسه بأمانة، وهذا ما يصح أن يوافق عليه الجميع
-  if(n>1)how='edited';if(C.tally(V).no&&Date.now()-t0<(max?540000:62000)){step?.('المجلس يحرر الخلاف','');
+  if(n>1)how='edited';if(C.tally(V).no&&Date.now()-t0<(max?540000:75000)){step?.('المجلس يحرر الخلاف','');
     const v=await full('write',fold([...body,{role:'assistant',content:r.text},{role:'user',content:'بقي في المجلس خلاف حقيقي:\n'+V.filter(x=>x.at==='no').map((x,i)=>`${i+1}. ${x.why||'اعتراض بلا سبب مكتوب'}`).join('\n')+'\n\nأعد كتابة الإجابة كاملة بالصيغة نفسها، على أن تصف الخلاف بدل أن تحسمه: ابدأ «رأي» بما هو متفق عليه، ثم قل إن المسألة تحتمل رأيين. اجعل لكل رأي سطر «سند» بنصه، وقل أيهما أقوى في النصوص ولماذا إن كان ذلك ظاهرًا. ثم سطر «سند» أخير يبدأ بعبارة «الأضمن لك»: التصرف الذي يحمي السائل على الرأيين معًا. لا تذكر المجلس.'}]),{signal,step,onText}).catch(e=>{if(e.code==='cancelled')throw e;return null});
     if(v&&/رأي\s*:/.test(v.text)){const W=await C.vote(L,q,r.text===v.text?r.text:v.text,ev,{...o,dispute:1});if(C.tally(W).no<=C.tally(V).no){r=v;V=W;how='dispute'}}}
   return{...r,how,council:L.map((m,i)=>({n:m.label,by:m.by,a:clip(A[i]||'',1500),b:clip(B[i]||'',1100),at:V[i].at,why:V[i].why})),ms:Date.now()-t0}}
@@ -161,18 +164,28 @@ async function ask(input,{tools,modelTier,signal,onText,council:sit}={}){
   return r}
 /** قراءة صورة: سباق بين نماذج الصور. إن فشل نموذج أو سكت 7 ثوان دخل غيره، وأول قراءة كاملة تُعتمد. lane يجعل القراءتين بنموذجين مختلفين دائمًا. */
 const SEES=[['gemini-helium','gemini-3.6-flash','gemini-2.5-flash','gemini-3.5-flash-lite'],['gemini-3.8-flash','gemini-4-hydrogen','gemini-3.5-flash','gemma-4-31b-it']];
-const race=(L,body,signal,cap=70000)=>new Promise((ok,no)=>{let done=0,i=0,last,flow=0;const live=new Set,end=(f,v)=>{if(done)return;done=1;clearInterval(k);clearTimeout(z);for(const a of live)a.abort();f(v)},
-  go=()=>{if(done||i>=L.length)return;const{c,model}=L[i++],a=new AbortController,b={...tune(c,'see',body),_model:model};if(/^gemma/.test(model))delete b.reasoning_effort;live.add(a);
-    once(c,b,{signal:a.signal,onText:()=>flow=Date.now()}).then(r=>{if(!r.text)throw err('empty_completion');end(ok,r)}).catch(e=>{live.delete(a);if(done)return;last=e;flow=0;if(e.code!=='bad_key')C.tired(model);if(i<L.length)go();else if(!live.size)end(no,last)})},
-  k=setInterval(()=>{if(live.size<3&&Date.now()-flow>7000)go()},7000),z=setTimeout(()=>end(no,last||err('strong_busy')),cap);
+/** سباق بين نماذج Google بأسمائها. من يفشل أو يسكت مدة gap يدخل غيره، ومن رفضته الخدمة للزحمة يعود بعد مهلتها مرة واحدة.
+    مع onText: أول من يبدأ الكتابة يُكمل وحده، فإن توقف في وسطها بدأ غيره. */
+const race=(list,body,signal,{cap=70000,gap=7000,role='see',onText}={})=>new Promise((ok,no)=>{let done=0,last,win=null,mark=0;const Q=list.map(x=>({...x,at:0})),live=new Set,end=(f,v)=>{if(done)return;done=1;clearInterval(k);clearTimeout(z);for(const a of live)a.abort();f(v)},
+  drop=a=>{a.off=1;live.delete(a);a.abort()},
+  go=()=>{const i=Q.findIndex(x=>x.at<=Date.now());if(done||i<0)return;const[x]=Q.splice(i,1),a=new AbortController,b={...tune(x.c,role,body),_model:x.model};if(/^gemma/.test(x.model))delete b.reasoning_effort;live.add(a);mark=Date.now();
+    once(x.c.hub?{...x.c,via:'google'}:x.c,b,{signal:a.signal,onText:t=>{if(a.off||done)return;mark=Date.now();if(!onText)return;if(!win){win=a;for(const o of[...live])if(o!==a)drop(o)}if(win===a)onText(t)}})
+      .then(r=>{if(a.off||done)return;if(!r.text&&!r.calls.length)throw err('empty_completion');end(ok,r)})
+      .catch(e=>{if(a.off||done)return;live.delete(a);if(win===a)win=null;last=e;if(e.code==='prompt_too_large')return end(no,e);
+        if(e.code==='rate_limited'&&!x.again)Q.push({...x,again:1,at:Date.now()+Math.min(20,Math.max(6,e.after||8))*1000});else if(e.code!=='bad_key')C.tired(x.model);
+        if(!Q.length&&!live.size)return end(no,last);if(!win)go()})},
+  k=setInterval(()=>{const quiet=Date.now()-mark;if(win){if(quiet>gap*1.5){drop(win);win=null;go()}}else if(!live.size||live.size<3&&quiet>gap)go()},1000),z=setTimeout(()=>end(no,last||err('strong_busy')),cap);
   if(signal?.aborted)return end(no,err('cancelled'));signal?.addEventListener('abort',()=>end(no,err('cancelled')),{once:true});go()});
+const PENS=['gemini-helium','gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash'];
+const roads=()=>{const mine=own();return[mine&&google(mine)?mine:null,hub?.vias?.includes('google')?hub:null].filter(Boolean)};
+const field=M=>{const R=roads();return R.length?C.calm(M).map((model,i)=>({c:R[i%R.length],model})):[]};
 async function see(input,{images,signal,lane=0}){
   const url=b=>new Promise((r,j)=>{const f=new FileReader;f.onload=()=>r(f.result);f.onerror=j;f.readAsDataURL(b)});
   const messages=[{role:'user',content:[{type:'text',text:String(input)},...await Promise.all(Array.from(images,async b=>({type:'image_url',image_url:{url:await url(b)}})))]}];
-  const mine=own(),roads=[mine&&google(mine)?mine:null,hub?.vias?.includes('google')?hub:null].filter(Boolean),models=C.calm(SEES[lane?1:0]);
-  if(roads.length&&models.length)try{return await race(models.map((model,i)=>({c:roads[i%roads.length],model})),{messages},signal)}catch(e){if(e.code==='cancelled'||e.code==='prompt_too_large')throw e}
+  const F=field(SEES[lane?1:0]);
+  if(F.length)try{return await race(F,{messages},signal)}catch(e){if(e.code==='cancelled'||e.code==='prompt_too_large')throw e}
   // بلا محرك قوي، أو تعذر كله: نماذج الصور المفتوحة
-  return within(full('see',messages,{signal,step:sample.step,other:lane?MODELS[TEAM.see[0]].n:'-'}),roads.length?30000:90000,null).then(r=>{if(!r?.text)throw err('strong_busy');return r})}
+  return within(full('see',messages,{signal,step:sample.step,other:lane?MODELS[TEAM.see[0]].n:'-'}),F.length?30000:90000,null).then(r=>{if(!r?.text)throw err('strong_busy');return r})}
 
 /* ——— البحث خارج القاعدة: ما جمعه البرنامج اليومي، ثم مواقع التشريعات مباشرة ——— */
 const head={apikey:CFG.key};
