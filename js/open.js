@@ -60,7 +60,7 @@ async function run(role,body,o={}){
 }
 /** إكمال الرد إن انقطع لبلوغ حد الطول. */
 async function full(role,messages,o={}){
-  let text='',r;for(let i=0;i<5;i++){const base=text;r=await run(role,{messages:i?fold([...messages,{role:'assistant',content:text},{role:'user',content:'أكمل من آخر حرف كتبته مباشرة، بلا إعادة ولا مقدمة.'}]):messages},{...o,onText:o.onText&&(x=>o.onText({text:base+x.text,delta:x.delta}))});text=base+r.text;if(r.fin!=='length')break}
+  let text='',r;for(let i=0;i<5;i++){const base=text;r=await run(role,{messages:i?fold([...messages,{role:'assistant',content:text},{role:'user',content:'أكمل من آخر حرف كتبته مباشرة، بلا إعادة ولا مقدمة.'}]):messages,...(o.short?{max_tokens:1400,temperature:role==='chat'?.6:.2}:{})},{...o,onText:o.onText&&(x=>o.onText({text:base+x.text,delta:x.delta}))});text=base+r.text;if(r.fin!=='length'||o.short)break}
   return{text,truncated:r.fin==='length',model:r.model}}
 
 /* ——— الوكلاء ——— */
@@ -112,7 +112,7 @@ async function web(input,{signal}){
   const r=await full('research',[{role:'user',content:t.replace('ابحث في الويب الآن.','').replace('ابحث في الويب بحثًا عكسيًا','حدد')+`\n\nهذه نتائج البحث، وهي المصدر الوحيد. لا تستعمل ما عداها، ولا تنسب إليها ما ليس فيها:\n${R.map((x,i)=>`[${i+1}] ${x.title} | ${x.date||''} | ${clip(String(x.snippet||x.text||''),600)}`).join('\n')}\n\nفي آخر كل سطر اكتب رقم النتيجة بين قوسين مربعين.`}],{signal,step:sample.step});
   const n=new Set([...r.text.matchAll(/\[(\d+)\]/g)].map(m=>+m[1]));return{text:r.text.replace(/\s*\[\d+(?:[،,]\s*\d+)*\]/g,''),sources:R.filter((_,i)=>n.has(i+1)).map(x=>({url:x.url,title:x.title}))}}
 
-export const sample=(input,o={})=>o.images?see(input,o):o.webSearch?web(input,o):ask(input,o);
+export const sample=(input,o={})=>o.role?full(o.role,fold(input.map((m,i)=>({role:!i&&input.length>1?'system':m.role,content:m.content}))),{signal:o.signal,onText:o.onText,step:sample.step,short:1}):o.images?see(input,o):o.webSearch?web(input,o):ask(input,o);
 sample.limits=async()=>({tools:{maxCount:16},webSearch:{maxSearches:4},images:{maxCount:2,mediaTypes:['image/jpeg','image/png']},maxPromptBytes:1500000});
 sample.open=true;sample.step=null;
 /** يفحص نموذجًا خاصًا قبل حفظه. */

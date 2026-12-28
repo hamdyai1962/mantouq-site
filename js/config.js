@@ -31,6 +31,9 @@ export const TEAM={
   reverse:['gptoss','qwen36','deepseek','qwenM','qwenL','gemma'],
   write:['deepseek','gemma','qwen36','qwenM','qwenL','gptoss','mistral'],
   review:['gemma','deepseek','qwenM','gptoss','qwen36'],
+  // الدردشة والإجابة السريعة لكل زائر بلا مفتاح: Qwen3.8 يقبل طلبين في الدقيقة، بحد ألف حرف للرسالة
+  chat:['qwen38'],
+  quick:['qwen38'],
   see:['qwenVL','qwenL','gemma','qwen38','deepseek','qwen36','mistral'],
   hear:'whisper-large-v3'
 };
