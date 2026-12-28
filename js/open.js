@@ -73,7 +73,7 @@ async function once(m,body,{signal,onText}={}){
 }
 /** يجرب نماذج الوكيل بالترتيب حتى ينجح واحد. */
 async function run(role,body,o={}){
-  const skip=new Set,c=strong(),mine=c&&(role!=='see'||c.eye)?c:null;let last,own1;
+  const skip=new Set(o.other?Object.keys(MODELS).filter(k=>MODELS[k].n===o.other):[]),c=strong(),mine=c&&!(o.other&&c.eye)&&(role!=='see'||c.eye)?c:null;let last,own1;
   // نموذج قوي: يحاول به، ثم ببدائله عند الخدمة نفسها إن بلغ حده أو تعطل
   if(mine){const b=tune(mine,role,body),alts=[b._model,...(google(mine)&&!mine.hub?FREE.alt.filter(x=>x!==(b._model||mine.model)):[undefined])];
     for(const[i,alt]of alts.entries())for(let k=0;k<2;k++){try{const r=await once(mine,alt?{...b,_model:alt,...(b.reasoning_effort==='minimal'&&alt!=='gemini-helium'?{reasoning_effort:'low'}:{})}:b,o);if(r.text||r.calls.length)return r;own1=err('empty_completion')}
@@ -150,9 +150,9 @@ async function ask(input,{tools,modelTier,signal,onText,council:sit}={}){
       if(!/^\W*سليم/.test(c.text)&&c.text.length>12){const v=await full('write',fold([...body,{role:'assistant',content:r.text},{role:'user',content:'راجع زميلك الإجابة وكتب:\n'+clip(c.text,4000)+'\n\nأعد كتابة الإجابة كاملة بالصيغة نفسها بعد تصحيح ما يصح من ملاحظاته. لا تذكر المراجعة.'}]),{...o,onText});if(/رأي\s*:/.test(v.text))r=v}
     }catch(e){if(e.code==='cancelled')throw e}}
   return r}
-async function see(input,{images,signal}){
+async function see(input,{images,signal,other}){
   const url=b=>new Promise((r,j)=>{const f=new FileReader;f.onload=()=>r(f.result);f.onerror=j;f.readAsDataURL(b)});
-  return full('see',[{role:'user',content:[{type:'text',text:String(input)},...await Promise.all(Array.from(images,async b=>({type:'image_url',image_url:{url:await url(b)}})))]}],{signal,step:sample.step})}
+  return full('see',[{role:'user',content:[{type:'text',text:String(input)},...await Promise.all(Array.from(images,async b=>({type:'image_url',image_url:{url:await url(b)}})))]}],{signal,step:sample.step,other})}
 
 /* ——— البحث خارج القاعدة: ما جمعه البرنامج اليومي، ثم مواقع التشريعات مباشرة ——— */
 const head={apikey:CFG.key};
