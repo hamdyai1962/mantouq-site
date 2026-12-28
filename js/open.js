@@ -64,12 +64,12 @@ async function once(m,body,{signal,onText}={}){
   if((r.status===400||r.status===422)&&soft.reasoning_effort){done();plain[m]=1;mem('plain',plain);[r,done]=await send({})}
   if(!r.ok){done();const t=await r.text().catch(()=>'');if(!mine){const s=+r.headers.get('retry-after')||0;rest[m]=Date.now()+(r.status===429?(s||35)*1000:r.status>=500?120000:r.status===404?36e5:0);if(s>3600)mem('rest',Object.fromEntries(Object.entries(rest).filter(([,t])=>t>Date.now()+36e5)))}
     throw Object.assign(err(r.status===429?/daily|platform limit/.test(t)?'day_limit':'rate_limited':r.status===413||/too long/i.test(t)&&mine?'prompt_too_large':r.status===401||r.status===403||/api key/i.test(t)?'bad_key':'upstream_error',clip(t,300)),{status:r.status,after:+r.headers.get('retry-after')||0})}
-  const rd=r.body.getReader(),dec=new TextDecoder;let buf='',text='',fin=null;const calls=[];
-  const eat=j=>{const c=j.choices?.[0];if(!c)return;const d=c.delta||c.message||{};if(d.content){text+=d.content;const v=bare(text);if(v)onText?.({text:v,delta:d.content})}
+  const rd=r.body.getReader(),dec=new TextDecoder;let buf='',text='',fin=null,seen='';const calls=[];
+  const eat=j=>{if(j.model)seen=String(j.model).replace(/^models\//,'');const c=j.choices?.[0];if(!c)return;const d=c.delta||c.message||{};if(d.content){text+=d.content;const v=bare(text);if(v)onText?.({text:v,delta:d.content})}
     for(const[i,t]of(d.tool_calls||[]).entries()){const k=t.index??i,x=calls[k]=calls[k]||{name:'',args:''};if(t.id)x.id=t.id;if(t.extra_content)x.extra=t.extra_content;if(t.function?.name)x.name=t.function.name;if(t.function?.arguments)x.args+=typeof t.function.arguments==='string'?t.function.arguments:JSON.stringify(t.function.arguments)}if(c.finish_reason)fin=c.finish_reason};
   try{for(;;){const{done:end,value}=await rd.read();if(value)buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const l=buf.slice(0,i).trim();buf=buf.slice(i+1);if(l.startsWith('data:')){const s=l.slice(5).trim();if(s&&s!=='[DONE]'){let j;try{j=JSON.parse(s)}catch{continue}if(j.error)throw err('upstream_error',j.error.message);eat(j)}}}if(end)break}if(buf.trim().startsWith('{'))try{eat(JSON.parse(buf))}catch{}}
   catch(e){if(signal?.aborted)throw err('cancelled',bare(text));if(e.code)throw e;if(!text)throw err('upstream_error',null,e);fin='length'}finally{done()}
-  return{text:bare(text),calls:calls.filter(c=>c?.name),fin,model:mine?(m.via?m.n:FREE.models[id]?.n||m.label||id):MODELS[m].n};
+  return{text:bare(text),calls:calls.filter(c=>c?.name),fin,model:mine?(m.via?m.n:m.hub&&seen?FREE.models[seen]?.n||C.nameOf('google',seen):FREE.models[id]?.n||m.label||id):MODELS[m].n};
 }
 /** يجرب نماذج الوكيل بالترتيب حتى ينجح واحد. */
 async function run(role,body,o={}){
@@ -93,11 +93,17 @@ async function full(role,messages,o={}){
   return{text,truncated:r.fin==='length',model:r.model}}
 
 /** عضو في المجلس يتكلم. ينتظر دوره مرة واحدة قصيرة، وإن رفضت الخدمة درجة التفكير أعاد الطلب من دونها. */
-const speaker=max=>{const taken=new Set;return async(m,text,signal,kind)=>{const make=()=>tune(m,kind==='vote'&&!max?'vote':'think',{messages:[{role:'user',content:text}]});let b=make(),waited=0;taken.add(m.model);
-  // نموذج Google المزحوم يحل محله نموذج مجاني آخر، ويظهر باسمه الحقيقي
-  const swap=()=>{if(m.via!=='google')return false;const x=C.spare(taken);if(!x)return false;taken.add(x);Object.assign(m,{model:x,label:C.nameOf('google',x),n:C.nameOf('google',x),fast:null});b=make();return true};
-  for(let i=0;i<5;i++)try{return(await once(m,b,{signal})).text.replace(/\*\*|^#+ /gm,'').trim()}
-    catch(e){if(signal.aborted)return'';if(e.status===400&&(b.reasoning||b.reasoning_effort||b.thinking)){b={...b};delete b.reasoning;delete b.reasoning_effort;delete b.thinking;continue}const s=e.after||6;if(e.code==='rate_limited'&&!waited&&s<=(max?40:4)){waited=1;await wait(s*1000+300,signal).catch(()=>{});if(signal.aborted)return'';continue}if((e.status>=500||e.status===429||e.status===404||e.code==='upstream_error')&&swap())continue;if(e.code!=='rate_limited'||waited||s>9)return'';waited=1;await wait(s*1000+300,signal).catch(()=>{});if(signal.aborted)return''}return''}};
+const speaker=max=>{const taken=new Set;return async(m,text,signal,kind)=>{
+  const say=async(c,sig)=>{let b=tune(c,kind==='vote'&&!max?'vote':'think',{messages:[{role:'user',content:text}]}),waited=0;
+    for(let i=0;i<4;i++)try{return(await once(c,b,{signal:sig})).text.replace(/\*\*|^#+ /gm,'').trim()}
+      catch(e){if(sig.aborted)return'';if(e.status===400&&(b.reasoning||b.reasoning_effort||b.thinking)){b={...b};delete b.reasoning;delete b.reasoning_effort;delete b.thinking;continue}
+        const s=e.after||6;if(e.code!=='rate_limited'||waited||s>(max?40:9)||c.via==='google')return'';waited=1;await wait(s*1000+300,sig).catch(()=>{});if(sig.aborted)return''}return''};
+  taken.add(m.model);if(m.via!=='google')return say(m,signal);
+  // Google تزدحم كثيرًا: إن فشل النموذج أو تأخر دخل معه نموذج مجاني آخر، وأول رد كامل يُعتمد ويظهر باسم صاحبه
+  return new Promise(ok=>{let done=0,starts=0;const open=new Map,end=(t,c)=>{if(done)return;done=1;clearInterval(k);for(const[x,o]of open){if(Date.now()-o.at>8500)C.tired(x);o.a.abort()}if(c&&c!==m)Object.assign(m,{model:c.model,label:c.label,n:c.n});ok(t)};
+    const go=c=>{starts++;const a=new AbortController;open.set(c.model,{a,at:Date.now()});say(c,a.signal).then(t=>{open.delete(c.model);if(done)return;if(t)return end(t,c);C.tired(c.model);if(!more()&&!open.size)end('')})};
+    const more=()=>{if(starts>=5)return false;const x=C.spare(taken);if(!x)return false;taken.add(x);go({...m,model:x,label:C.nameOf('google',x),n:C.nameOf('google',x),fast:null});return true};
+    const k=setInterval(()=>{if(open.size<3)more()},max?18000:8000);signal.addEventListener('abort',()=>end(''),{once:true});go(m)})}};
 const within=(p,ms,x)=>Promise.race([p.catch(e=>{if(e.code==='cancelled')throw e;return x}),new Promise(r=>setTimeout(()=>r(x),ms))]);
 /* ——— الوكلاء ——— */
 const toolDefs=T=>T.map(t=>({type:'function',function:{name:t.name,description:t.description,parameters:t.inputSchema}}));
@@ -120,6 +126,7 @@ const DIG='أنت الآن «الباحث». لا تكتب الإجابة. اس�
 const toWrite=(msgs,ev,talk)=>[...msgs.slice(0,-1),{role:'user',content:msgs.at(-1).content+(ev?'\n\nنصوص إضافية جمعها الباحث من القاعدة:\n'+ev:'')+talk+'\n\n'+FORM}];
 /** رد واحد يتفق عليه المجلس: آراء في الوقت نفسه، ثم مسودة، ثم تصويت، ثم تعديل بما صح من الاعتراضات وتصويت ثانٍ. */
 async function agree(L,msgs,tools,{signal,step,max,onText}){
+  C.ready(L);
   const t0=Date.now(),o={signal,step,max,speak:speaker(max)},quiet={signal},last=msgs.at(-1);pace=max?'high':'medium';
   const seen=(String(msgs[0].role==='system'?msgs[0].content:'').match(/نصوص وجدها البحث الأولي[^\n]*\n(\[[^\n]*\])/)||[])[1],base=(()=>{try{return evidence([JSON.parse(seen)],30000)}catch{return''}})();
   const prev=msgs.slice(1,-1).slice(-2).map(m=>`${m.role==='user'?'قال السائل قبلها':'وكان الرد'}: ${clip(String(m.content),500)}`).join('\n'),q=`${prev?prev+'\n\n':''}المسألة: ${clip(String(last.content),5000)}`;

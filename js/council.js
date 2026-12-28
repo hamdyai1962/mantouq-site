@@ -23,12 +23,16 @@ export function seat(m,hub){const s=seats()[m.id]||{},A=accounts(),ways=Object.k
   return{...m,at:on?'on':'off',via,model,paid,effort:s.effort||'medium',acct:a?.id||null,shared,label:nameOf(via,model),base:shared?CFG.api+'/functions/v1/think':baseOf(via),key:shared?CFG.key:a.key,hub:shared?1:0,room:via==='groq'?5200:0}}
 export function table(hub){let L=MEMBERS.map(m=>seat(m,hub));
   // مفتاح Google وحده يكفي لمجلس: تُكمل نماذجه الأخرى العدد
-  const on=L.filter(x=>x.at==='on'),g=on.find(x=>x.id==='gemini'&&x.via==='google');if(on.length<3&&g)for(const[id,model]of[['g2','gemini-4-hydrogen'],['g3','gemma-4-31b-it']])if(on.length<3&&model!==g.model&&seats()[id]?.on!==false){const x={...g,id,model,label:nameOf('google',model),n:nameOf('google',model),fill:1};on.push(x);L.push(x)}
+  const on=L.filter(x=>x.at==='on'),g=on.find(x=>x.id==='gemini'&&x.via==='google');if(on.length<3&&g)for(const[id,model]of[['g2','gemini-4-hydrogen'],['g3','gemini-3.6-flash']])if(on.length<3&&model!==g.model&&seats()[id]?.on!==false){const x={...g,id,model,label:nameOf('google',model),n:nameOf('google',model),fill:1};on.push(x);L.push(x)}
   return L}
 /** بديل من نماذج Google المجانية المتاحة فعلًا لعضو تعطل نموذجه. لا يتكرر نموذج في المجلس مرتين. */
 let LIVE=mem('live')||[],BUSY=[];
 export const lively=(base,key)=>fetch(base+'/models',{headers:{apikey:key},signal:AbortSignal.timeout?.(9000)}).then(r=>r.json()).then(j=>{if(Array.isArray(j.google)&&j.google.length){LIVE=j.google;BUSY=j.busy||[];mem('live',LIVE)}}).catch(()=>{});
-export const spare=taken=>{const own=(CAT.google||[]).map(x=>x.i),ok=x=>/^gem(?:ini|ma)-/.test(x)&&/flash|lite|helium|hydrogen|gemma/.test(x)&&!/image|tts|live|audio|embed|neon|carbon|pro|latest|native|exp\b/.test(x)&&!taken.has(x),v=x=>+(x.match(/-(\d+(?:\.\d+)?)/)?.[1]||9),L=[...new Set(['gemini-3.8-flash','gemini-helium','gemini-4-hydrogen',...[...(LIVE.length?LIVE:own)].sort((a,b)=>/gemma/.test(a)-/gemma/.test(b)||v(b)-v(a)||a.length-b.length)])].filter(ok);return L.find(x=>!BUSY.includes(x))||L[0]||null};
+const TIER=['gemini-3.6-flash','gemini-2.5-flash','gemini-3.5-flash-lite','gemini-3.5-flash','gemini-3.8-flash','gemini-3.1-flash-lite','gemini-3.7-flash','gemini-4-hydrogen','gemini-helium','gemma-4-26b-a4b-it'];
+export const tired=x=>{if(!BUSY.includes(x)){BUSY.push(x);setTimeout(()=>BUSY=BUSY.filter(y=>y!==x),120000)}};
+export const spare=taken=>{const have=LIVE.length?LIVE:(CAT.google||[]).map(x=>x.i),L=TIER.filter(x=>!taken.has(x)&&(!have.length||have.includes(x)));return L.find(x=>!BUSY.includes(x))||null};
+/** قبل السؤال: عضو نموذجه مزحوم الآن يبدأ بغيره، إلا إن اختاره المستخدم بنفسه. */
+export const ready=L=>{const taken=new Set(L.filter(m=>m.via==='google').map(m=>m.model));for(const m of L)if(m.via==='google'&&BUSY.includes(m.model)&&!seats()[m.id]?.model){const x=spare(taken);if(x){taken.add(x);Object.assign(m,{model:x,label:nameOf('google',x),n:nameOf('google',x)})}}return L};
 export const active=hub=>table(hub).filter(x=>x.at==='on');
 
 /* ——— أسماء النماذج وإصداراتها كما تعلنها الخدمات اليوم ——— */
