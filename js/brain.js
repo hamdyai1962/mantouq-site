@@ -3,7 +3,7 @@ import{place,refKey,KIND,GROUPS}from'./engine.js';
 import{refs,unsupported}from'./refs.js';
 import{tokens,norm}from'./ar.js';
 import{store}from'./store.js';
-import{mask,veil}from'./talk.js';
+import{mask,veil,flat}from'./talk.js';
 const clip=(t,n)=>t.length>n?t.slice(0,n).replace(/\s\S*$/,'')+' …':t;
 const DAY=()=>new Date().toLocaleDateString('ar-EG-u-nu-latn',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Africa/Cairo'});
 const RULES=`أنت «العمدة»، مساعد قانوني متخصص في القانون المصري وحده. تكلم من أمامك كما يتكلم محامٍ فاهم وصبور مع صاحب المسألة: كلام طبيعي مباشر، بلا عبارات آلية ولا مقدمات ولا حشو.
@@ -48,7 +48,15 @@ const CHAT=`أنت «العمدة»، وجه منصة «عمدة القانون�
 - بلا عناوين ولا رموز تنسيق، والقائمة عند الحاجة فقط بشرطة في أول السطر.`;
 const COURT=`أنت تدير جلسة تدريب على المرافعة لمحامٍ مصري. تلعب الدور المطلوب بجدية وواقعية، وبسؤال أو اعتراض واحد في كل مرة، من جملة إلى ثلاث، ثم تنتظر رده. اضغط على نقطة الضعف في كلامه، ولا تساعده أثناء الجلسة. لا تذكر رقم مادة أو حكم لم يذكره هو أو لم يرد في النصوص المرفقة. حين يكتب «خلصت» اخرج من الدور وقيّم أداءه بصدق: أقوى نقطتين، وأضعف نقطتين، وجملة أقوى كان يمكن أن يقولها. بلا رموز تنسيق.`;
 const QUICK=`أنت مساعد قانوني مصري. رد بكلام طبيعي ودود بلهجة السائل، من 3 إلى 5 جمل، من النصوص التالية وحدها، واكتب [1] أو [2] بعد كل حكم تأخذه منها. لا تذكر رقم مادة أو قانون أو ميعاد ليس فيها. لو لا تكفي للجزم فقل ما ينقص. بلا عناوين.`;
+/** ترجمة سؤال الناس إلى لغة النصوص حين لا تعرفه خريطة المفاهيم. */
+const LEGAL=`حوّل كلام مواطن مصري إلى كلمات بحث في نصوص القوانين المصرية. اكتب سطرًا واحدًا فقط: من 5 إلى 9 كلمات قانونية فصحى كما ترد في نص المادة نفسها، ثم | ثم اسم القانون الأقرب. بلا أرقام مواد ولا شرح ولا إجابة.
+مثال: صاحب الشغل مشاني من غير سبب
+إنهاء عقد العمل غير محدد المدة سبب غير مشروع تعويض العامل | قانون العمل
+مثال: واحد بنى على أرضي
+أقام منشآت على أرض مملوكة لغيره دون رضاء صاحب الأرض إزالة | القانون المدني
+الكلام: `;
 const TINY=`أنت «العمدة»، مساعد مصري ذكي وودود متخصص في القانون، ولست إنسانًا ولا محاميًا. رد عادي بلهجة الكاتب من جملة إلى أربع، في أي موضوع. لو السؤال يحتاج حكمًا قانونيًا اكتب فقط: [قانون]. لا تذكر أرقام مواد. لا تخترع. بلا رموز تنسيق.`;
+const rx=t=>new RegExp(' (?:و|ف)?(?:ب|ل|ك)?(?:ال|ل)?(?:'+t.replace(/وو/g,'و')+')');
 export class Brain{
   constructor(engine){this.e=engine;this.sample=null;this.mcp=null}
   /** أدوات يستدعيها Claude وتعمل داخل الصفحة. كل ما ترجعه يُسجل في ctx.seen ليفحصه الحارس. */
@@ -89,7 +97,15 @@ export class Brain{
   skip(q,u){const S={...(store.pref('skip')||{})};for(const t of new Set(tokens(q)))S[t]=[...new Set([...(S[t]||[]),u])].slice(-12);store.pref('skip',S)}
   skipped(q,u){const S=store.pref('skip');if(!S)return false;const t=[...new Set(tokens(q))];return t.length>0&&t.filter(x=>S[x]?.includes(u)).length>=Math.max(1,t.length*.6)}
   async learned(q){const L=store.pref('learn')||{},c={};for(const t of new Set(tokens(q)))for(const[u,n]of Object.entries(L[t]||{}))c[u]=(c[u]||0)+n;const v=store.pref('learnV');if(v!==this.e.core.v){store.pref('learn',{});store.pref('learnV',this.e.core.v);return[]}return Promise.all(Object.entries(c).filter(x=>x[1]>=3).sort((a,b)=>b[1]-a[1]).slice(0,2).map(async([u])=>{const i=this.e.docOf(+u);return{d:await this.e.doc(i),u:await this.e.unit(+u)}}))}
-  async near(q,k=8){const adm=/إدار[يى]|موظف|تأديب|تاديب|جزاء|تظلم|جامع|هيئة التدريس|مجلس الدولة|خدمة مدنية|الخدمة المدنية|ترقي|أقدمي|مناقص|مزايد|ترخيص|جهة الإدارة|محافظ/.test(q);const[a,b,c,g]=await Promise.all([this.e.search(q,{k,perDoc:2}),this.e.search(q,{kinds:GROUPS.laws,k:9,perDoc:2}),this.learned(q),adm?this.e.search(q,{kinds:GROUPS.council,k:3,perDoc:1}):{hits:[]}]);const old=h=>{const z=this.e.state(h.d);return h.direct?0:z&&['dead','maybe'].includes(z.s)||h.d.y<1960&&!z?.checked?1:0};b.hits.sort((x,y)=>old(x)-old(y));const s=new Set,o=[];for(const h of[...a.hits.filter(h=>h.direct),...c,...b.hits.slice(0,3),...g.hits,...a.hits,...b.hits]){const id=h.u?h.u.u:'d'+h.d.i;if(s.has(id)||h.u&&!h.direct&&this.skipped(q,h.u.u))continue;s.add(id);o.push(h)}return{hits:o.slice(0,k+2),terms:a.terms,ms:a.ms}}
+  /** خريطة المفاهيم: يترجم كلام الناس إلى المواد الأساسية التي روجعت نصوصها. */
+  async map(q){if(!this.M)this.M=this.e.get('map.json').then(j=>j.v===this.e.core.v?j.m.map(([g,u,n])=>[g.map(rx),u,n&&rx(n)]):[]).catch(()=>{this.M=null;return[]});
+    const f=' '+flat(q).replace(/وو/g,'و')+' ',H=[];(await this.M).forEach(([g,u,n],i)=>{if(n&&n.test(f))return;let s=0;for(const r of g){const m=f.match(r);if(!m)return;s+=3+m[0].trim().length*.18}H.push([s,i,u])});H.sort((a,b)=>b[0]-a[0]||a[1]-b[1]);
+    const o=[];H.slice(0,3).forEach(([,,u],j)=>{for(const x of u.slice(0,j?3:5))if(!o.includes(x))o.push(x)});return Promise.all(o.slice(0,8).map(async u=>({d:await this.e.doc(this.e.docOf(u)),u:await this.e.unit(u),core:true})))}
+  /** يسأل النموذج عن المصطلح القانوني، ثم يبحث به داخل القانون الأقرب وفي بقية القوانين. */
+  async legal(q,{signal,S}={}){this.L=this.L||new Map;let t=this.L.get(q);if(t===undefined){const r=await this.sample([{role:'user',content:S.out(LEGAL+clip(q.replace(/\s+/g,' '),240)).slice(0,995)}],{...(this.sample.open?{role:'quick'}:{modelTier:'default',cache:false}),signal});t=r.text.replace(/[*«»"]/g,'').split('\n').map(x=>x.trim()).filter(Boolean).find(x=>/[\u0621-\u064a]{3}/.test(x))||'';this.L.set(q,t)}
+    const[w,law]=t.split('|').map(x=>(x||'').trim());if(!w)return[];const R=law?refs(law).find(r=>r.law):null,ids=R?this.e.core.ref[R.law]||[]:[],o=[];for(const i of ids){const d=await this.e.doc(i);if(d.k==='law'){o.push(...(await this.e.search(w,{law:i,k:4})).hits.filter(h=>h.u));break}}
+    const g=(await this.e.search(w,{kinds:GROUPS.laws,k:5,perDoc:2})).hits.filter(h=>h.u&&!o.some(x=>x.u.u===h.u.u));return[...o.slice(0,3),...g.slice(0,o.length?2:4),...o.slice(3)].map(h=>({...h,core:true,ask:w}))}
+  async near(q,k=8,X=null){const adm=/إدار[يى]|موظف|تأديب|تاديب|جزاء|تظلم|جامع|هيئة التدريس|مجلس الدولة|خدمة مدنية|الخدمة المدنية|ترقي|أقدمي|مناقص|مزايد|ترخيص|جهة الإدارة|محافظ/.test(q);await this.e.init();const[M,a,b,c,g]=await Promise.all([this.map(q).then(async m=>m.length||!X?m:X().catch(e=>{if(e.code==='cancelled')throw e;return[]})),this.e.search(q,{k,perDoc:2}),this.e.search(q,{kinds:GROUPS.laws,k:9,perDoc:2}),this.learned(q),adm?this.e.search(q,{kinds:GROUPS.council,k:3,perDoc:1}):{hits:[]}]);const old=h=>{const z=this.e.state(h.d);return h.direct?0:z&&['dead','maybe'].includes(z.s)||h.d.y<1960&&!z?.checked?1:0};b.hits.sort((x,y)=>old(x)-old(y));const s=new Set,o=[];for(const h of[...a.hits.filter(h=>h.direct),...M,...c,...b.hits.slice(0,3),...g.hits,...a.hits,...b.hits]){const id=h.u?h.u.u:'d'+h.d.i;if(s.has(id)||h.u&&!h.direct&&this.skipped(q,h.u.u))continue;s.add(id);o.push(h)}return{hits:o.slice(0,k+2+Math.min(4,M.length)),terms:a.terms,ms:a.ms}}
   /** قوة النموذج المتاح: full نموذج كامل، lite النموذج المجاني المحدود، none لا نموذج. */
   power(){return!this.sample?'none':this.sample.open&&!this.sample.own?.()?'lite':'full'}
   local(){return/^https?:\/\/(?:localhost|127\.|192\.168\.|10\.)/.test(this.sample?.own?.()?.base||'')}
@@ -103,19 +119,20 @@ export class Brain{
     else{msgs=[{role:'user',content:[court?COURT+'\n\n'+court:CHAT,`اليوم: ${DAY()}.`,TONES[store.pref('tone')||''],store.pref('len')==='short'?'ردودك قصيرة جدًا.':'',M.length?'ما تعرفه عن الكاتب (قاله بنفسه، ولا تذكره إلا إن أفاد):\n'+M.slice(0,8).map(m=>'- '+m.text).join('\n'):''].filter(Boolean).join('\n\n')}];for(const t of history.slice(-10)){msgs.push({role:'user',content:S.out(clip(t.q,1500))});const a=t.say||t.raw;if(a)msgs.push({role:'assistant',content:S.out(clip(a,3000))})}msgs.push({role:'user',content:S.out(q)})}
     const r=await this.sample(msgs,{...(this.sample.open?{role:'chat'}:{modelTier:'default',cache:false}),signal,onText:({text})=>{const v=show(text);if(v)onText?.(v)}});
     const text=show(r.text);if(!text&&/قانون/.test(r.text))return{law:true};if(!text)throw Object.assign(new Error('empty'),{code:'empty_completion'});return{text,model:r.model}}
+  /** أصلح النصوص للإجابة السريعة: قانون غير ملغى، وفيه أكثر كلمات السؤال. */
+  best(near,k=2){const T=near.terms,ok=h=>{const z=this.e.state(h.d);return h.u&&h.u.t.length>60&&!(z&&z.s==='dead')},score=h=>new Set(tokens(h.u.t).filter(x=>T.has?.(x))).size+(['law','const'].includes(h.d.k)?1.5:0)+(h.direct?30:0)+(h.core?20:0);return near.hits.filter(ok).slice(0,10).map((h,i)=>[h.core?20-i:score(h)-i*.25,h]).sort((a,b)=>b[0]-a[0]).slice(0,k).map(x=>x[1])}
   /** إجابة قصيرة من أقرب نصين، لمن لم يشغّل نموذجًا كاملًا بعد. الحد ألف حرف للرسالة كلها. */
   async quick(q,near,ctx,{signal,onText,matter}={}){
     const S=this.shield(matter);if(S.block)throw Object.assign(new Error('secret'),{code:'secret'});
-    const ok=h=>{const z=this.e.state(h.d);return h.u&&h.u.t.length>60&&!(z&&z.s==='dead')},T=near.terms,score=h=>new Set(tokens(h.u.t).filter(x=>T.has?.(x))).size+(['law','const'].includes(h.d.k)?1.5:0)+(h.direct?9:0);
-    const L=near.hits.filter(ok).slice(0,8).map((h,i)=>[score(h)-i*.25,h]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);if(!L.length)return null;
+    const T=near.terms,L=this.best(near,8);if(!L.length)return null;
     const ask=clip(q.replace(/\s+/g,' '),210),room=985-QUICK.length-ask.length-60,use=[],cut=(h,n)=>{const t=h.u.t.replace(/\s+/g,' ').trim();if(t.length<=n)return t;const w=[...T].map(x=>norm(t).indexOf(x)).filter(i=>i>=0).sort((a,b)=>a-b),at=Math.max(0,Math.min(t.length-n,(w[0]||0)-30));return(at?'… ':'')+t.slice(at,at+n-4).replace(/\s\S*$/,'')+' …'};
     let left=room;for(const h of L){if(use.length>1||left<150)break;const p=clip(place(h.d,h.u),70),n=Math.min(use.length?left-p.length-8:Math.max(330,room-240),left-p.length-8);if(n<110)break;const t=cut(h,n);use.push([h,`[${use.length+1}] ${p}: ${t}`]);left-=t.length+p.length+8}
     const ids=use.map(([h])=>this.see(ctx,h.d,h.u).id),msg=S.out(`${QUICK}\n\n${use.map(x=>x[1]).join('\n')}\n\nالسؤال: ${ask}`).slice(0,995);
     const shape=(t,end)=>{const x=S.back(t).replace(/\*\*|^#+ /gm,'').trim();return{text:x,ids,bad:end?unsupported(x.replace(/\[\d\]/g,''),ctx.have):[]}};
-    const r=await this.sample([{role:'user',content:msg}],{role:'quick',signal,onText:({text})=>onText?.(shape(text))});return{...shape(r.text,true),model:r.model}}
+    const am=[...new Set(use.filter(([h])=>h.d.k==='law'&&h.d.am?.length).map(([h])=>refKey(h.d)))];const shape2=r=>({...shape(r.text,true),am,model:r.model});const r=await this.sample([{role:'user',content:msg}],{role:'quick',signal,onText:({text})=>onText?.(shape(text))});return shape2(r)}
   async ask(q,{history=[],files=[],matter=null,facts=[],scope='both',deep=false,onStep,onNear,onUpdate,signal,updates=[],mode='answer',follow='',lite=false,onCtx}={}){
     const memory=store.list('memory').filter(m=>!m.off),ctx={seen:new Map,have:new Set,files,memory,updates,step:onStep},S=this.shield(matter);onCtx?.(ctx);
-    const look=(follow?follow+' ':'')+q+' '+facts.join(' '),near=await this.near(look);onNear?.(near);onStep?.('راجعت النصوص المحفوظة',`${near.hits.length} الأقرب`);
+    const look=(follow?follow+' ':'')+q+' '+facts.join(' '),near=await this.near(look,8,this.sample&&!S.block?()=>{onStep?.('أفهم المسألة بلغة القانون');return this.legal(look.trim(),{signal,S})}:null);onNear?.(near);onStep?.('راجعت النصوص المحفوظة',`${near.hits.length} الأقرب`);
     if(!this.sample)return{near,ctx,parsed:null};if(S.block)throw Object.assign(new Error('secret'),{code:'secret',near,ctx});
     if(lite){const z=await this.quick(follow?`${clip(follow,80)}. ${q}`:q,near,ctx,{signal,matter,onText:x=>onUpdate?.({quick:x})});return{near,ctx,parsed:null,quick:z}}
     const got=[...this.news(ctx,q),...near.hits.filter(h=>h.u).map(h=>this.row(ctx,h.d,h.u,900))];
