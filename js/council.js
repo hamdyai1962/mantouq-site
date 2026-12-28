@@ -27,9 +27,12 @@ export function table(hub){let L=MEMBERS.map(m=>seat(m,hub));
   return L}
 /** بديل من نماذج Google المجانية المتاحة فعلًا لعضو تعطل نموذجه. لا يتكرر نموذج في المجلس مرتين. */
 let LIVE=mem('live')||[],BUSY=[];
-export const lively=(base,key)=>fetch(base+'/models',{headers:{apikey:key},signal:AbortSignal.timeout?.(9000)}).then(r=>r.json()).then(j=>{if(Array.isArray(j.google)&&j.google.length){LIVE=j.google;BUSY=j.busy||[];mem('live',LIVE)}}).catch(()=>{});
+export const lively=(base,key)=>fetch(base+'/models',{headers:{apikey:key},signal:AbortSignal.timeout?.(9000)}).then(r=>r.json()).then(j=>{if(Array.isArray(j.google)&&j.google.length){LIVE=j.google;BUSY=[...new Set([...BUSY,...j.busy||[]])];mem('live',LIVE)}}).catch(()=>{});
 const TIER=['gemini-3.6-flash','gemini-2.5-flash','gemini-3.5-flash-lite','gemini-3.5-flash','gemini-3.8-flash','gemini-3.1-flash-lite','gemini-3.7-flash','gemini-4-hydrogen','gemini-helium','gemma-4-26b-a4b-it'];
-export const tired=x=>{if(!BUSY.includes(x)){BUSY.push(x);setTimeout(()=>BUSY=BUSY.filter(y=>y!==x),120000)}};
+export const tired=(x,ms=120000)=>{if(!BUSY.includes(x)){BUSY.push(x);setTimeout(()=>BUSY=BUSY.filter(y=>y!==x),ms)}};
+/** نموذج رفض لتجاوز الحصة مرتين بينهما نصف دقيقة أو أكثر بلا نجاح: حصته اليومية انتهت غالبًا، فلا نضيع وقت السائل عليه ساعة. يُحفظ بين الزيارات. */
+const SPENT=mem('spent')||{};for(const[x,t]of Object.entries(SPENT))if(t.till>Date.now())tired(x,t.till-Date.now());
+export const quota=(x,ok)=>{if(ok){if(SPENT[x]){delete SPENT[x];mem('spent',SPENT)}return}const s=SPENT[x]=SPENT[x]||{at:Date.now()};if(Date.now()-s.at>30000&&!(s.till>Date.now())){s.till=Date.now()+36e5;BUSY=BUSY.filter(y=>y!==x);tired(x,36e5)}mem('spent',SPENT)};
 export const spare=taken=>{const have=LIVE.length?LIVE:(CAT.google||[]).map(x=>x.i),L=TIER.filter(x=>!taken.has(x)&&(!have.length||have.includes(x)));return L.find(x=>!BUSY.includes(x))||null};
 /** يرتب النماذج: المتاح فعلًا أولًا، والمزحوم الآن آخرًا. */
 export const calm=L=>{const have=LIVE.length?LIVE:null,x=L.filter(m=>!have||have.includes(m));return[...x.filter(m=>!BUSY.includes(m)),...x.filter(m=>BUSY.includes(m))]};

@@ -62,6 +62,7 @@ async function once(m,body,{signal,onText}={}){
   try{[r,done]=await send(soft)}
   catch(e){if(e.code==='cancelled')throw e;if(!mine&&road==='direct'&&e instanceof TypeError){road='proxy';mem('road','proxy');[r,done]=await send(soft)}else throw err('upstream_error',null,e)}
   if((r.status===400||r.status===422)&&soft.reasoning_effort){done();plain[m]=1;mem('plain',plain);[r,done]=await send({})}
+  const named=mine&&m.via==='google'?id:'';if(named&&(r.ok||r.status===429))C.quota(named,r.ok);
   if(!r.ok){done();const t=await r.text().catch(()=>'');if(!mine){const s=+r.headers.get('retry-after')||0;rest[m]=Date.now()+(r.status===429?(s||35)*1000:r.status>=500?120000:r.status===404?36e5:0);if(s>3600)mem('rest',Object.fromEntries(Object.entries(rest).filter(([,t])=>t>Date.now()+36e5)))}
     throw Object.assign(err(r.status===429?/daily|platform limit/.test(t)?'day_limit':'rate_limited':r.status===413||/too long/i.test(t)&&mine?'prompt_too_large':r.status===401||r.status===403||/api key/i.test(t)?'bad_key':'upstream_error',clip(t,300)),{status:r.status,after:+r.headers.get('retry-after')||0})}
   const rd=r.body.getReader(),dec=new TextDecoder;let buf='',text='',fin=null,seen='';const calls=[];
@@ -75,7 +76,7 @@ async function once(m,body,{signal,onText}={}){
 async function run(role,body,o={}){
   const skip=new Set(o.other?Object.keys(MODELS).filter(k=>MODELS[k].n===o.other):[]),c=strong(),mine=c&&!(o.other&&c.eye)&&(role!=='see'||c.eye)?c:null;let last,own1;
   // كاتب الرد: لا ينتظر نموذجًا معلقًا، بل يتسلم الكتابة غيره
-  if(role==='write'&&mine&&google(mine)&&!o.short){const pick1=mine.hub?null:mine.model,F=[...(pick1?[{c:mine,model:pick1}]:[]),...field(PENS).filter(x=>x.model!==pick1)];if(F.length>1)try{return await race(F,body,o.signal,{role,gap:14000,cap:110000,onText:o.onText||(()=>{})})}
+  if(role==='write'&&mine&&google(mine)&&!o.short){const pick1=mine.hub?null:mine.model,F=[...(pick1?[{c:mine,model:pick1}]:[]),...field(PENS).filter(x=>x.model!==pick1),...C.active(hub).filter(m=>m.via!=='google').map(m=>({c:m,model:m.model}))];if(F.length>1)try{return await race(F,body,o.signal,{role,gap:14000,cap:110000,onText:o.onText||(()=>{})})}
     catch(e){if(['cancelled','prompt_too_large','day_limit'].includes(e.code))throw e;throw Object.assign(err(e.code==='bad_key'?'bad_key':'strong_busy',e.text),{status:e.status})}}
   // نموذج قوي: يحاول به، ثم ببدائله عند الخدمة نفسها إن بلغ حده أو تعطل
   if(mine){const b=tune(mine,role,body),alts=[b._model,...(google(mine)&&!mine.hub?FREE.alt.filter(x=>x!==(b._model||mine.model)):[undefined])];
@@ -137,14 +138,14 @@ async function agree(L,msgs,tools,{signal,step,max,onText}){
   if(max){got=await gather('research',msgs,tools,4,DIG,o);got.push(...await gather('reverse',msgs,tools,2,FLIP+clip(evidence(got,9000),9000),o));const e=base+evidence(got,60000);A=await C.opinions(L,q,e,o);B=await C.debate(L,A,q,e,o)}
   else[A,got]=await Promise.all([C.opinions(L,q,base,o),within(gather('research',msgs,tools,1,DIG,quiet),15000,[])]);
   o.skip=A.map(a=>!a);const add=evidence(got,max?90000:30000),ev=base+add,said=A.map((a,i)=>[a,B[i]]).filter(x=>x[0]);
-  const talk=said.length?'\n\nمحضر مجلس من نماذج مختلفة درس كل منها المسألة وحده:\n'+said.map(([a,b],i)=>`— العضو ${i+1}\n${clip(a,2200)}${b?`\nبعد النقاش:\n${clip(b,1500)}`:''}`).join('\n\n')+'\n\nأنت رئيس المجلس. اكتب الرد الذي يمكن أن يوافق عليه الجميع لأنه ثابت بالنصوص، لا لأنه وسط بين الآراء. خذ من كل عضو ما ثبت، واترك ما لا سند له. ما بقي محل خلاف حقيقي فاذكره في «خصم» أو «لو» أو «فجوة». لا تذكر المجلس ولا الأعضاء في الإجابة.':'';
+  const talk=said.length?'\n\nمحضر مجلس من نماذج مختلفة درس كل منها المسألة وحده:\n'+said.map(([a,b],i)=>`— العضو ${i+1}\n${clip(a,2200)}${b?`\nبعد النقاش:\n${clip(b,1500)}`:''}`).join('\n\n')+'\n\nأنت رئيس المجلس. أجب عن كل ما سأل عنه السائل، فإن سأل ماذا يفعل فاذكر الخطوات العملية مرتبة بمواعيدها. وإن طالبه خصمه بشيء فقل كيف يرد عليه وعلى من يقع الإثبات. اكتب الرد الذي يمكن أن يوافق عليه الجميع لأنه ثابت بالنصوص، لا لأنه وسط بين الآراء. خذ من كل عضو ما ثبت، واترك ما لا سند له. ما بقي محل خلاف حقيقي فاذكره في «خصم» أو «لو» أو «فجوة». لا تذكر المجلس ولا الأعضاء في الإجابة.':'';
   const body=toWrite(msgs,add,talk);step?.('الكاتب','');let how='first';let r=await full('write',body,{signal,step,onText}),V=await C.vote(L,q,r.text,ev,o),n=1;
   while(C.tally(V).no&&n<(max?3:2)&&Date.now()-t0<(max?420000:60000)){step?.('المجلس يعدّل','');
     const v=await full('write',fold([...body,{role:'assistant',content:r.text},{role:'user',content:'عُرض الرد على المجلس، وهذه الاعتراضات:\n'+V.filter(x=>x.at==='no').map((x,i)=>`${i+1}. ${x.why||'اعتراض بلا سبب مكتوب'}`).join('\n')+'\n\nافحص كل اعتراض على النصوص. إن صح فعدّل الرد به. وإن لم يصح فأبقِ رأيك واذكر النقطة بأمانة في «خصم» أو «فجوة». أعد كتابة الإجابة كاملة بالصيغة نفسها، ولا تذكر المجلس ولا المراجعة.'}]),{signal,step,onText}).catch(e=>{if(e.code==='cancelled')throw e;return null});
     if(!v||!/(?:رأي|رد|مستند)\s*:/.test(v.text))break;r=v;V=await C.vote(L,q,r.text,ev,o);n++}
   // ما زال الخلاف قائمًا: لا يُفرض اتفاق على حكم واحد، بل يُكتب الخلاف نفسه بأمانة، وهذا ما يصح أن يوافق عليه الجميع
   if(n>1)how='edited';if(C.tally(V).no&&Date.now()-t0<(max?540000:75000)){step?.('المجلس يحرر الخلاف','');
-    const v=await full('write',fold([...body,{role:'assistant',content:r.text},{role:'user',content:'بقي في المجلس خلاف حقيقي:\n'+V.filter(x=>x.at==='no').map((x,i)=>`${i+1}. ${x.why||'اعتراض بلا سبب مكتوب'}`).join('\n')+'\n\nأعد كتابة الإجابة كاملة بالصيغة نفسها، على أن تصف الخلاف بدل أن تحسمه: ابدأ «رأي» بما هو متفق عليه، ثم قل إن المسألة تحتمل رأيين. اجعل لكل رأي سطر «سند» بنصه، وقل أيهما أقوى في النصوص ولماذا إن كان ذلك ظاهرًا. ثم سطر «سند» أخير يبدأ بعبارة «الأضمن لك»: التصرف الذي يحمي السائل على الرأيين معًا. لا تذكر المجلس.'}]),{signal,step,onText}).catch(e=>{if(e.code==='cancelled')throw e;return null});
+    const v=await full('write',fold([...body,{role:'assistant',content:r.text},{role:'user',content:'بقي في المجلس خلاف حقيقي:\n'+V.filter(x=>x.at==='no').map((x,i)=>`${i+1}. ${x.why||'اعتراض بلا سبب مكتوب'}`).join('\n')+'\n\nأعد كتابة الإجابة كاملة بالصيغة نفسها، وأبقِ كل ما أجاب عن أسئلة السائل من خطوات ومواعيد، على أن تصف الخلاف بدل أن تحسمه: ابدأ «رأي» بما هو متفق عليه، ثم قل إن المسألة تحتمل رأيين. اجعل لكل رأي سطر «سند» بنصه، وقل أيهما أقوى في النصوص ولماذا إن كان ذلك ظاهرًا. ثم سطر «سند» أخير يبدأ بعبارة «الأضمن لك»: التصرف الذي يحمي السائل على الرأيين معًا. لا تذكر المجلس.'}]),{signal,step,onText}).catch(e=>{if(e.code==='cancelled')throw e;return null});
     if(v&&/رأي\s*:/.test(v.text)){const W=await C.vote(L,q,r.text===v.text?r.text:v.text,ev,{...o,dispute:1});if(C.tally(W).no<=C.tally(V).no){r=v;V=W;how='dispute'}}}
   return{...r,how,council:L.map((m,i)=>({n:m.label,by:m.by,a:clip(A[i]||'',1500),b:clip(B[i]||'',1100),at:V[i].at,why:V[i].why})),ms:Date.now()-t0}}
 async function ask(input,{tools,modelTier,signal,onText,council:sit}={}){
@@ -169,9 +170,9 @@ const SEES=[['gemini-helium','gemini-3.6-flash','gemini-2.5-flash','gemini-3.5-f
 const race=(list,body,signal,{cap=70000,gap=7000,role='see',onText}={})=>new Promise((ok,no)=>{let done=0,last,win=null,mark=0;const Q=list.map(x=>({...x,at:0})),live=new Set,end=(f,v)=>{if(done)return;done=1;clearInterval(k);clearTimeout(z);for(const a of live)a.abort();f(v)},
   drop=a=>{a.off=1;live.delete(a);a.abort()},
   go=()=>{const i=Q.findIndex(x=>x.at<=Date.now());if(done||i<0)return;const[x]=Q.splice(i,1),a=new AbortController,b={...tune(x.c,role,body),_model:x.model};if(/^gemma/.test(x.model))delete b.reasoning_effort;live.add(a);mark=Date.now();
-    once(x.c.hub?{...x.c,via:'google'}:x.c,b,{signal:a.signal,onText:t=>{if(a.off||done)return;mark=Date.now();if(!onText)return;if(!win){win=a;for(const o of[...live])if(o!==a)drop(o)}if(win===a)onText(t)}})
+    once(x.c.via?x.c:{...x.c,via:'google',n:C.nameOf('google',x.model)},b,{signal:a.signal,onText:t=>{if(a.off||done)return;mark=Date.now();if(!onText)return;if(!win){win=a;for(const o of[...live])if(o!==a)drop(o)}if(win===a)onText(t)}})
       .then(r=>{if(a.off||done)return;if(!r.text&&!r.calls.length)throw err('empty_completion');end(ok,r)})
-      .catch(e=>{if(a.off||done)return;live.delete(a);if(win===a)win=null;last=e;if(e.code==='prompt_too_large')return end(no,e);
+      .catch(e=>{if(a.off||done)return;live.delete(a);if(win===a)win=null;last=e;if(e.code==='prompt_too_large'&&google(x.c))return end(no,e);
         if(e.code==='rate_limited'&&!x.again)Q.push({...x,again:1,at:Date.now()+Math.min(20,Math.max(6,e.after||8))*1000});else if(e.code!=='bad_key')C.tired(x.model);
         if(!Q.length&&!live.size)return end(no,last);if(!win)go()})},
   k=setInterval(()=>{const quiet=Date.now()-mark;if(win){if(quiet>gap*1.5){drop(win);win=null;go()}}else if(!live.size||live.size<3&&quiet>gap)go()},1000),z=setTimeout(()=>end(no,last||err('strong_busy')),cap);
