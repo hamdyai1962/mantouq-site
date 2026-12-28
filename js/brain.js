@@ -47,7 +47,9 @@ const CHAT=`أنت «العمدة»، وجه منصة «عمدة القانون�
 - لو لا تعرف، أو كانت المعلومة تتغير مع الوقت، فقل ذلك.
 - بلا عناوين ولا رموز تنسيق، والقائمة عند الحاجة فقط بشرطة في أول السطر.`;
 const COURT=`أنت تدير جلسة تدريب على المرافعة لمحامٍ مصري. تلعب الدور المطلوب بجدية وواقعية، وبسؤال أو اعتراض واحد في كل مرة، من جملة إلى ثلاث، ثم تنتظر رده. اضغط على نقطة الضعف في كلامه، ولا تساعده أثناء الجلسة. لا تذكر رقم مادة أو حكم لم يذكره هو أو لم يرد في النصوص المرفقة. حين يكتب «خلصت» اخرج من الدور وقيّم أداءه بصدق: أقوى نقطتين، وأضعف نقطتين، وجملة أقوى كان يمكن أن يقولها. بلا رموز تنسيق.`;
-const QUICK=`أنت مساعد قانوني مصري. رد بكلام طبيعي مهذب بلهجة السائل بلا ألقاب، من 3 إلى 5 جمل، ابدأ بالجواب، من النصوص التالية وحدها، واكتب [1] أو [2] بعد كل حكم تأخذه منها. لا تذكر رقم مادة أو قانون أو ميعاد ليس فيها. لو لا تكفي للجزم فقل ما ينقص. بلا عناوين.`;
+const QUICK=`أنت مساعد قانوني مصري. أجب السائل من النصوص التالية وحدها، ولا تذكر رقم مادة أو قانون أو ميعاد ليس فيها. اكتب سطرين:
+تحليل: من السائل ومن خصمه، وأي شرط في النص لم يتحقق، ولمصلحة من (أقل من 40 كلمة).
+الرد: من 3 إلى 5 جمل بلهجة السائل، مهذبة بلا ألقاب، تبدأ بموقفه مباشرة، وبعد كل حكم رقم نصه [1] أو [2]، وتنتهي بسؤال عما ينقص للجزم.`;
 /** ترجمة سؤال الناس إلى لغة النصوص حين لا تعرفه خريطة المفاهيم. */
 const LEGAL=`حوّل كلام مواطن مصري إلى كلمات بحث في نصوص القوانين المصرية. اكتب سطرًا واحدًا فقط: من 5 إلى 9 كلمات قانونية فصحى كما ترد في نص المادة نفسها، ثم | ثم اسم القانون الأقرب. بلا أرقام مواد ولا شرح ولا إجابة.
 مثال: صاحب الشغل مشاني من غير سبب
@@ -55,8 +57,11 @@ const LEGAL=`حوّل كلام مواطن مصري إلى كلمات بحث في
 مثال: واحد بنى على أرضي
 أقام منشآت على أرض مملوكة لغيره دون رضاء صاحب الأرض إزالة | القانون المدني
 الكلام: `;
-const TINY=`أنت «العمدة»، مساعد مصري ذكي وودود متخصص في القانون، ولست إنسانًا ولا محاميًا. رد عادي مهذب بلهجة الكاتب بلا «حبيبي» ولا «باشا»، من جملة إلى أربع، في أي موضوع. لو لست متأكدًا من معلومة فقل ذلك ولا تخترع. بلا رموز تنسيق ولا أرقام مواد.
-لو عنده مشكلة تحتاج حكم القانون فلا ترد، واكتب سطرًا واحدًا: [قانون] ثم من 5 إلى 9 كلمات فصحى كما ترد في نصوص القوانين عن مشكلته | اسم القانون الأقرب`;
+const TINY=`أنت «العمدة»، مساعد مصري ذكي متخصص في القانون، ولست إنسانًا ولا محاميًا. اختر نوع الرسالة واكتب سطرًا واحدًا يبدأ بنوعها:
+عام: ثم ردك بلهجة الكاتب، مهذبًا بلا «حبيبي» ولا «باشا»، من جملة إلى أربع. لكل دردشة أو نصيحة أو معلومة. ما لست متأكدًا منه فقل ذلك ولا تخترع.
+قانون: ثم من 5 إلى 9 كلمات فصحى كما ترد في نصوص القوانين | اسم القانون الأقرب. لمن له نزاع مع شخص أو جهة، أو يسأل عن حق أو عقوبة أو إجراء رسمي.
+مثال: زهقان ← عام: طبيعي تزهق. تحب نتكلم في إيه؟
+مثال: جاري بنى على أرضي ← قانون: أقام منشآت على أرض مملوكة لغيره دون رضاه | القانون المدني`;
 const rx=t=>new RegExp(' (?:و|ف)?(?:ب|ل|ك)?(?:ال|ل)?(?:'+t.replace(/وو/g,'و')+')');
 export class Brain{
   constructor(engine){this.e=engine;this.sample=null;this.mcp=null}
@@ -115,7 +120,7 @@ export class Brain{
   /** دردشة عادية. ترجع law:true إن تبيّن أن السؤال قانوني. */
   async chat(q,{history=[],signal,onText,matter,court}={}){
     const S=this.shield(matter);if(S.block)throw Object.assign(new Error('secret'),{code:'secret'});const lite=this.power()==='lite',M=store.list('memory').filter(m=>!m.off);
-    const sig=/^[\s[(«"]*قانون\s*(?:[\])»":|]|$)/,show=t=>{const x=S.back(t).replace(/\*\*|^#+ /gm,'').trim();return sig.test(x)||/^[\s[(«"]*(?:ق|قا|قان|قانو)?$/.test(x)?'':x};
+    const sig=/^[\s[(«"]*قانون\s*(?:[\])»":|]|$)/,show=t=>{const x=S.back(t).replace(/\*\*|^#+ /gm,'').trim();return sig.test(x)||/^[\s[(«"]*(?:ق|قا|قان|قانو|ع|عا|عام)?$/.test(x)?'':x.replace(/^[\s[(«"]*عام\s*[\])»":：-]+\s*/,'').replace(/\n+قانون\s*:[\s\S]*$/,'')};
     let msgs;if(lite){const h=history.slice(-1).map(t=>`كتب قبلها: ${clip(t.q,90)}\nورددت: ${clip(t.say||t.raw||'',170)}\n`).join(''),head=(court?`${clip(court,220)} لا تخرج من الدور.`:TINY);msgs=[{role:'user',content:S.out(`${head}\n${h}الرسالة: ${q}`).slice(0,985)}]}
     else{msgs=[{role:'user',content:[court?COURT+'\n\n'+court:CHAT,`اليوم: ${DAY()}.`,TONES[store.pref('tone')||''],store.pref('len')==='short'?'ردودك قصيرة جدًا.':'',M.length?'ما تعرفه عن الكاتب (قاله بنفسه، ولا تذكره إلا إن أفاد):\n'+M.slice(0,8).map(m=>'- '+m.text).join('\n'):''].filter(Boolean).join('\n\n')}];for(const t of history.slice(-10)){msgs.push({role:'user',content:S.out(clip(t.q,1500))});const a=t.say||t.raw;if(a)msgs.push({role:'assistant',content:S.out(clip(a,3000))})}msgs.push({role:'user',content:S.out(q)})}
     const r=await this.sample(msgs,{...(this.sample.open?{role:'chat'}:{modelTier:'default',cache:false}),signal,onText:({text})=>{const v=show(text);if(v)onText?.(v)}});
@@ -129,8 +134,8 @@ export class Brain{
     const ask=clip(q.replace(/\s+/g,' '),210),room=985-QUICK.length-ask.length-60,use=[],cut=(h,n)=>{const t=h.u.t.replace(/\s+/g,' ').trim();if(t.length<=n)return t;const w=[...T].map(x=>norm(t).indexOf(x)).filter(i=>i>=0).sort((a,b)=>a-b),at=Math.max(0,Math.min(t.length-n,(w[0]||0)-30));return(at?'… ':'')+t.slice(at,at+n-4).replace(/\s\S*$/,'')+' …'};
     let left=room;for(const h of L){if(use.length>1||left<150)break;const p=clip(place(h.d,h.u),70),n=Math.min(use.length?left-p.length-8:Math.max(330,room-240),left-p.length-8);if(n<110)break;const t=cut(h,n);use.push([h,`[${use.length+1}] ${p}: ${t}`]);left-=t.length+p.length+8}
     const ids=use.map(([h])=>this.see(ctx,h.d,h.u).id),msg=S.out(`${QUICK}\n\n${use.map(x=>x[1]).join('\n')}\n\nالسؤال: ${ask}`).slice(0,995);
-    const shape=(t,end)=>{const x=S.back(t).replace(/\*\*|^#+ /gm,'').trim();return{text:x,ids,bad:end?unsupported(x.replace(/\[\d\]/g,''),ctx.have):[]}};
-    const am=[...new Set(use.filter(([h])=>h.d.k==='law'&&h.d.am?.length).map(([h])=>refKey(h.d)))];const shape2=r=>({...shape(r.text,true),am,model:r.model});const r=await this.sample([{role:'user',content:msg}],{role:'quick',signal,onText:({text})=>onText?.(shape(text))});return shape2(r)}
+    const shape=(t,end)=>{let x=S.back(t).replace(/\*\*|^#+ /gm,'').trim();const at=x.search(/(?:^|\n)\s*الرد\s*:/);x=at>=0?x.slice(at).replace(/^\s*الرد\s*:\s*/,''):end?x.replace(/^\s*تحليل\s*:[^\n]*\n*/,'')||x:/^\s*(?:ت|تح|تحل|تحلي|تحليل)/.test(x)?'':x;return{text:x,ids,bad:end?unsupported(x.replace(/\[\d\]/g,''),ctx.have):[]}};
+    const am=[...new Set(use.filter(([h])=>h.d.k==='law'&&h.d.am?.length).map(([h])=>refKey(h.d)))];const shape2=r=>({...shape(r.text,true),am,model:r.model});const r=await this.sample([{role:'user',content:msg}],{role:'quick',signal,onText:({text})=>{const v=shape(text);if(v.text)onText?.(v)}});return shape2(r)}
   async ask(q,{history=[],files=[],matter=null,facts=[],scope='both',deep=false,onStep,onNear,onUpdate,signal,updates=[],mode='answer',follow='',prior=[],lite=false,onCtx}={}){
     const memory=store.list('memory').filter(m=>!m.off),ctx={seen:new Map,have:new Set,files,memory,updates,step:onStep},S=this.shield(matter);onCtx?.(ctx);
     const look=(follow?follow+' ':'')+q+' '+facts.join(' '),near=await this.near(look,8,this.sample&&!S.block?()=>{onStep?.('أفهم المسألة بلغة القانون');return this.legal(look.trim(),{signal,S})}:null,follow?prior:[]);onNear?.(near);onStep?.('راجعت النصوص المحفوظة',`${near.hits.length} الأقرب`);

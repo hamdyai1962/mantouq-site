@@ -31,7 +31,7 @@ export const TEAM={
   reverse:['gptoss','qwen36','deepseek','qwenM','qwenL','gemma'],
   write:['deepseek','gemma','qwen36','qwenM','qwenL','gptoss','mistral'],
   review:['gemma','deepseek','qwenM','gptoss','qwen36'],
-  // الدردشة والإجابة السريعة لكل زائر بلا مفتاح: Qwen3.8 يقبل طلبين في الدقيقة، بحد ألف حرف للرسالة
+  // الدردشة والإجابة السريعة لكل زائر بلا مفتاح: Qwen3.8 يقبل طلبين في الدقيقة، بحد ألف حرف للرسالة و500 وحدة للرد كله، فلا يُطلب منه تفكير مسبق (قيس في 28 ديسمبر 2026)
   chat:['qwen38'],
   quick:['qwen38'],
   terms:['qwen38'],

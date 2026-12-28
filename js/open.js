@@ -60,7 +60,7 @@ async function run(role,body,o={}){
 }
 /** إكمال الرد إن انقطع لبلوغ حد الطول. */
 async function full(role,messages,o={}){
-  let text='',r;for(let i=0;i<5;i++){const base=text;r=await run(role,{messages:i?fold([...messages,{role:'assistant',content:text},{role:'user',content:'أكمل من آخر حرف كتبته مباشرة، بلا إعادة ولا مقدمة.'}]):messages,...(o.short?role==='quick'?{max_tokens:4500,temperature:.2}:{max_tokens:own()?3000:700,temperature:role==='chat'?.5:.1,...(own()?{}:{reasoning_effort:'none'})}:{})},{...o,onText:o.onText&&(x=>o.onText({text:base+x.text,delta:x.delta}))});text=base+r.text;if(r.fin!=='length'||o.short)break}
+  let text='',r;for(let i=0;i<5;i++){const base=text;r=await run(role,{messages:i?fold([...messages,{role:'assistant',content:text},{role:'user',content:'أكمل من آخر حرف كتبته مباشرة، بلا إعادة ولا مقدمة.'}]):messages,...(o.short?{max_tokens:own()?3000:500,temperature:role==='chat'?.5:role==='quick'?.2:.1,...(own()?{}:{reasoning_effort:'none'})}:{})},{...o,onText:o.onText&&(x=>o.onText({text:base+x.text,delta:x.delta}))});text=base+r.text;if(r.fin!=='length'||o.short)break}
   return{text,truncated:r.fin==='length',model:r.model}}
 
 /* ——— الوكلاء ——— */
