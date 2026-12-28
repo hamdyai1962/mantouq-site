@@ -185,7 +185,7 @@ sample.join=async(via,key)=>{const one=()=>once({via,base:C.baseOf(via),model:Ob
   return C.addAccount(via,key)};
 /** يحفظ مفتاح المالك عند الخادم فيعمل لكل زائر. الرمز لمرة واحدة، وبعدها رمز سري على جهاز المالك. */
 sample.owner=()=>mem('owner');
-sample.share=async({code,key,model,via='google',on=true})=>{const o=mem('owner')||Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');const r=await fetch(THINK+'/owner',{method:'POST',headers:{'content-type':'application/json',apikey:CFG.key},body:JSON.stringify({code,key,model,via,on,owner:o})}),j=await r.json().catch(()=>({}));if(!j.ok)throw err(j.why||'net',j.text);mem('owner',o);const s={on,model:j.model,claimed:true,vias:j.vias||hub?.vias||['google']};mem('hub',s);hub=hubOf(s);return s};
+sample.share=async({code,key,model,via='google',on=true})=>{const o=mem('owner')||Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');const r=await fetch(THINK+'/owner',{method:'POST',headers:{'content-type':'application/json',apikey:CFG.key},body:JSON.stringify({code,key,model,via,on,owner:o})}),j=await r.json().catch(()=>({}));if(!j.ok)throw err(j.why||'net',j.text);mem('owner',o);const s={on,model:j.model,claimed:true,vias:j.vias||hub?.vias||['google']};mem('hub',s);hub=hubOf(s);return{...s,good:j.good}};
 sample.setOwn=c=>{try{c?localStorage.setItem('mantouq:engine',JSON.stringify(c)):localStorage.removeItem('mantouq:engine')}catch{}};
 sample.free=FREE;sample.team=TEAM;sample.models=MODELS;
 
