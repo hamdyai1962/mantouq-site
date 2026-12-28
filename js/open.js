@@ -54,7 +54,7 @@ async function run(role,body,o={}){
   if(own1)o.step?.('النموذج الخاص لم يرد','أجرب غيره');
   for(let i=0;i<9;i++){let m;try{m=await pick(role,{...o,skip})}catch(e){if(e.code==='cancelled')throw e;throw own1||(last&&last.code!=='rate_limited'&&skip.size>=TEAM[role].length?last:err('need_engine'))}
     try{const r=await once(m,body,o);if(r.text||r.calls.length)return r;last=err('empty_completion');if(o.short&&body.reasoning_effort!=='none'){body={...body,reasoning_effort:'none'};continue}}
-    catch(e){if(e.code==='cancelled')throw e;last=e;if(e.code==='prompt_too_large')throw e}
+    catch(e){if(e.code==='cancelled')throw e;last=e;if(e.code==='prompt_too_large')throw e;if(e.code==='rate_limited'&&o.short&&i<2)continue}
     skip.add(m)}
   throw own1||last||err('upstream_error');
 }
