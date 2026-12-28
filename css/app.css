@@ -146,3 +146,4 @@ dialog{border:0;border-radius:26px;background:var(--sheet);color:var(--ink);padd
 
 .keyform .say{margin:0;font-size:1rem;line-height:1.8;overflow-wrap:anywhere}.keyform .say:empty{display:none}.keyform .btn:disabled{opacity:.7;cursor:progress}
 .paste{border:2px solid var(--primary);border-radius:18px;padding:16px;margin:14px 0}.paste h3{margin:0 0 6px;font-size:1.1rem}.paste .src{margin:0 0 10px}
+.files li.wait{flex-basis:100%;background:none;color:var(--ink);font-weight:500;padding:2px 4px}.night .files li.wait,.home .files li.wait{color:inherit}.files li.busy::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:rd 1s linear infinite;flex:none}@keyframes rd{to{transform:rotate(1turn)}}.send.wait{opacity:.6}@media (prefers-reduced-motion:reduce){.files li.busy::before{animation:none}}

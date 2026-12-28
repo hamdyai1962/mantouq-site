@@ -159,9 +159,20 @@ async function ask(input,{tools,modelTier,signal,onText,council:sit}={}){
       if(!/^\W*سليم/.test(c.text)&&c.text.length>12){const v=await full('write',fold([...body,{role:'assistant',content:r.text},{role:'user',content:'راجع زميلك الإجابة وكتب:\n'+clip(c.text,4000)+'\n\nأعد كتابة الإجابة كاملة بالصيغة نفسها بعد تصحيح ما يصح من ملاحظاته. لا تذكر المراجعة.'}]),{...o,onText});if(/رأي\s*:/.test(v.text))r=v}
     }catch(e){if(e.code==='cancelled')throw e}}
   return r}
-async function see(input,{images,signal,other}){
+/** قراءة صورة: سباق بين نماذج الصور. إن فشل نموذج أو سكت 7 ثوان دخل غيره، وأول قراءة كاملة تُعتمد. lane يجعل القراءتين بنموذجين مختلفين دائمًا. */
+const SEES=[['gemini-helium','gemini-3.6-flash','gemini-2.5-flash','gemini-3.5-flash-lite'],['gemini-3.8-flash','gemini-4-hydrogen','gemini-3.5-flash','gemma-4-31b-it']];
+const race=(L,body,signal,cap=70000)=>new Promise((ok,no)=>{let done=0,i=0,last,flow=0;const live=new Set,end=(f,v)=>{if(done)return;done=1;clearInterval(k);clearTimeout(z);for(const a of live)a.abort();f(v)},
+  go=()=>{if(done||i>=L.length)return;const{c,model}=L[i++],a=new AbortController,b={...tune(c,'see',body),_model:model};if(/^gemma/.test(model))delete b.reasoning_effort;live.add(a);
+    once(c,b,{signal:a.signal,onText:()=>flow=Date.now()}).then(r=>{if(!r.text)throw err('empty_completion');end(ok,r)}).catch(e=>{live.delete(a);if(done)return;last=e;flow=0;if(e.code!=='bad_key')C.tired(model);if(i<L.length)go();else if(!live.size)end(no,last)})},
+  k=setInterval(()=>{if(live.size<3&&Date.now()-flow>7000)go()},7000),z=setTimeout(()=>end(no,last||err('strong_busy')),cap);
+  if(signal?.aborted)return end(no,err('cancelled'));signal?.addEventListener('abort',()=>end(no,err('cancelled')),{once:true});go()});
+async function see(input,{images,signal,lane=0}){
   const url=b=>new Promise((r,j)=>{const f=new FileReader;f.onload=()=>r(f.result);f.onerror=j;f.readAsDataURL(b)});
-  return full('see',[{role:'user',content:[{type:'text',text:String(input)},...await Promise.all(Array.from(images,async b=>({type:'image_url',image_url:{url:await url(b)}})))]}],{signal,step:sample.step,other})}
+  const messages=[{role:'user',content:[{type:'text',text:String(input)},...await Promise.all(Array.from(images,async b=>({type:'image_url',image_url:{url:await url(b)}})))]}];
+  const mine=own(),roads=[mine&&google(mine)?mine:null,hub?.vias?.includes('google')?hub:null].filter(Boolean),models=C.calm(SEES[lane?1:0]);
+  if(roads.length&&models.length)try{return await race(models.map((model,i)=>({c:roads[i%roads.length],model})),{messages},signal)}catch(e){if(e.code==='cancelled'||e.code==='prompt_too_large')throw e}
+  // بلا محرك قوي، أو تعذر كله: نماذج الصور المفتوحة
+  return within(full('see',messages,{signal,step:sample.step,other:lane?MODELS[TEAM.see[0]].n:'-'}),roads.length?30000:90000,null).then(r=>{if(!r?.text)throw err('strong_busy');return r})}
 
 /* ——— البحث خارج القاعدة: ما جمعه البرنامج اليومي، ثم مواقع التشريعات مباشرة ——— */
 const head={apikey:CFG.key};
