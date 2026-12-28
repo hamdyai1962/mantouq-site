@@ -11,7 +11,8 @@ import{plan,lawful,commands,flat}from'./talk.js';
 import{drawTurn as draw,plain}from'./turn.js';
 import{rose,mood}from'./rose.js';
 import{$,$$,h,fill,add,icon,link,clip,day,iso,num,left,leftText,prose,toast,dialog,confirm,copy,voice}from'./ui.js';
-const engine=new Engine(async p=>{const go=()=>fetch('data/'+p).then(r=>{if(!r.ok)throw new Error(p+' '+r.status);return r.json()});try{return await go()}catch{await new Promise(r=>setTimeout(r,500));return go()}});
+// رقم نسخة القاعدة في كل عنوان، حتى لا يجتمع فهرس جديد مع نص قديم محفوظ في المتصفح
+const engine=new Engine(async p=>{const open=window.claude?.open,u='data/'+p+(open&&engine.v&&p!=='core.json'?'?v='+encodeURIComponent(engine.v):''),go=()=>fetch(u,p==='core.json'&&open?{cache:'no-cache'}:{}).then(r=>{if(!r.ok)throw new Error(p+' '+r.status);return r.json()});try{return await go()}catch{await new Promise(r=>setTimeout(r,500));return go()}});
 const brain=new Brain(engine);
 let on_;const ready=new Promise(r=>on_=r);
 let conv=null,busy=null,pending=[],scope='both',view='home',updates=[],runs=[],downloads=null,mic=null,P;
@@ -190,7 +191,7 @@ if(!window.claude?.use&&!/(^|\.)(claude\.ai|claudeusercontent\.com|anthropic\.co
 store.on=e=>toast(e?.code==='quota_exceeded'?'امتلأت مساحة الحفظ. احذف ملفات قديمة':'لم يُحفظ آخر تغيير في حسابك، وهو محفوظ على هذا الجهاز');
 sync();route();
 if(window.claude?.open&&'serviceWorker'in navigator&&/^https:|localhost|127\.0\.0\.1/.test(location.origin))navigator.serviceWorker.register('sw.js').catch(()=>{});
-engine.init().catch(()=>toast('تعذر تحميل النصوص. تأكد من الاتصال ثم أعد تحميل الصفحة'));
+engine.init().then(async()=>{if(!window.caches||!window.claude?.open||LS.get('dv')===engine.v)return;for(const n of await caches.keys()){const c=await caches.open(n);for(const r of await c.keys())if(/\/data\//.test(r.url)&&!r.url.includes(encodeURIComponent(engine.v))&&!/core\.json/.test(r.url))c.delete(r)}LS.set('dv',engine.v)}).catch(e=>{console.warn(e);if(!engine.core)toast('ما قدرتش أحمّل النصوص. تأكد من الإنترنت وافتح الصفحة تاني')});
 addEventListener('note',e=>toast(String(e.detail)));
 cap('sample',20000).then(s=>{brain.sample=s;on_()});
 cap('downloads',20000).then(d=>{downloads=d});

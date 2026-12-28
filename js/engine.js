@@ -10,7 +10,7 @@ const unpack=s=>{const a=atob(s),b=new Uint8Array(a.length);for(let i=0;i<a.leng
 export class Engine{
   constructor(load){this.load=load;this.c=new Map;this.ready=null}
   get(p){let x=this.c.get(p);if(!x){x=this.load(p).then(z=>p[0]==='t'&&typeof z==='string'?unpack(z):z).catch(e=>{this.c.delete(p);throw e});this.c.set(p,x);if(this.c.size>130){const k=this.c.keys().next().value;if(k!==p&&!/core|len|status/.test(k))this.c.delete(k)}}return x}
-  init(){return this.ready||(this.ready=(async()=>{const[c,l,s]=await Promise.all([this.get('core.json'),this.get('len.json'),this.get('status.json')]);this.core=c;this.status=s;const L=this.L=new Float32Array(l.length);for(let i=0;i<l.length;i++)L[i]=Math.pow(2,CODE[l.charCodeAt(i)]/4)-1;return this})().catch(e=>{this.ready=null;throw e}))}
+  init(){return this.ready||(this.ready=(async()=>{const c=await this.get('core.json');this.v=c.v;const[l,s]=await Promise.all([this.get('len.json'),this.get('status.json')]);this.core=c;this.status=s;const L=this.L=new Float32Array(l.length);for(let i=0;i<l.length;i++)L[i]=Math.pow(2,CODE[l.charCodeAt(i)]/4)-1;return this})().catch(e=>{this.ready=null;throw e}))}
   docOf(u){const s=this.core.start;let a=0,b=s.length-1;while(a<b){const m=(a+b+1)>>1;if(s[m]<=u)a=m;else b=m-1}return a}
   async unit(u){const s=this.core.shard;let a=0,b=s.length-1;while(a<b){const m=(a+b+1)>>1;if(s[m]<=u)a=m;else b=m-1}const r=(await this.get(`t/${a}.json`))[u-s[a]];return{u,l:r[0],t:r[1],p:r[2]||''}}
   async doc(i){const d=(await this.get(`d/${Math.floor(i/this.core.dps)}.json`))[i%this.core.dps];return{i,...d}}
