@@ -1,6 +1,6 @@
 // النسخة المستقلة: تعطي الصفحة ما كانت تأخذه من Claude (نموذج، حفظ، تنزيل، إملاء) من نماذج وأدوات مفتوحة المصدر.
 // تُحمَّل خارج claude.ai فقط. الواجهة نفسها لا تعرف الفرق: كلاهما window.claude.use(اسم).
-import{CFG,MODELS,TEAM}from'./config.js';
+import{CFG,MODELS,TEAM,FREE}from'./config.js';
 import{idb,vault}from'./vault.js';
 const wait=(ms,s)=>new Promise((r,j)=>{const t=setTimeout(r,ms);s?.addEventListener('abort',()=>{clearTimeout(t);j(err('cancelled'))},{once:true})});
 const err=(code,text,cause)=>Object.assign(new Error(code),{code,text,cause});
@@ -9,7 +9,7 @@ const mem=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('m
 const rid=()=>Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>'abcdefghijklmnopqrstuvwxyz0123456789'[b%36]).join('');
 
 /* ——— اختيار النموذج وحدوده ——— */
-const used={},rest={},plain=mem('plain')||{};
+const used={},rest=mem('rest')||{},plain=mem('plain')||{};
 let road=mem('road')||'direct';
 const own=()=>{const c=mem('engine');return c?.base&&c?.model?c:null};
 const freeAt=m=>{const now=Date.now(),L=(used[m]=(used[m]||[]).filter(t=>now-t<61000));return Math.max(rest[m]||0,L.length<CFG.rpm?0:L[0]+61000)};
@@ -17,7 +17,7 @@ const freeAt=m=>{const now=Date.now(),L=(used[m]=(used[m]||[]).filter(t=>now-t<6
 async function pick(role,{signal,step,skip=new Set}={}){
   const L=TEAM[role].filter(m=>!skip.has(m));if(!L.length)throw err('upstream_error');
   for(;;){const now=Date.now(),m=L.find(m=>freeAt(m)<=now);if(m)return m;
-    const t=Math.min(...L.map(freeAt))-now;if(t>95000)throw err('rate_limited');step?.('أنتظر دور النموذج',`${Math.ceil(t/1000)} ثانية`);await wait(t+150,signal)}
+    const t=Math.min(...L.map(freeAt))-now;if(t>95000)throw err('need_engine');step?.('أنتظر دور النموذج',`${Math.ceil(t/1000)} ثانية`);await wait(t+150,signal)}
 }
 /** يدمج الرسائل المتتالية من الطرف نفسه، فبعض النماذج يرفضها. */
 const fold=ms=>{const o=[];for(const m of ms){const l=o.at(-1);if(l&&l.role===m.role&&typeof l.content==='string'&&typeof m.content==='string'&&!l.tool_calls&&!m.tool_calls&&m.role!=='tool')l.content+='\n\n'+m.content;else o.push({...m})}return o};
@@ -37,8 +37,8 @@ async function once(m,body,{signal,onText}={}){
   try{[r,done]=await send(soft)}
   catch(e){if(e.code==='cancelled')throw e;if(!mine&&road==='direct'&&e instanceof TypeError){road='proxy';mem('road','proxy');[r,done]=await send(soft)}else throw err('upstream_error',null,e)}
   if((r.status===400||r.status===422)&&soft.reasoning_effort){done();plain[m]=1;mem('plain',plain);[r,done]=await send({})}
-  if(!r.ok){done();const t=await r.text().catch(()=>'');if(!mine){const s=+r.headers.get('retry-after')||0;rest[m]=Date.now()+(r.status===429?Math.min(90,s||35)*1000:r.status>=500?120000:r.status===404?36e5:0)}
-    throw Object.assign(err(r.status===429?'rate_limited':r.status===413?'prompt_too_large':r.status===401||r.status===403?'bad_key':'upstream_error',clip(t,300)),{status:r.status})}
+  if(!r.ok){done();const t=await r.text().catch(()=>'');if(!mine){const s=+r.headers.get('retry-after')||0;rest[m]=Date.now()+(r.status===429?(s||35)*1000:r.status>=500?120000:r.status===404?36e5:0);if(s>3600)mem('rest',Object.fromEntries(Object.entries(rest).filter(([,t])=>t>Date.now()+36e5)))}
+    throw Object.assign(err(r.status===429?'rate_limited':r.status===413||/too long/i.test(t)&&mine?'prompt_too_large':r.status===401||r.status===403?'bad_key':'upstream_error',clip(t,300)),{status:r.status})}
   const rd=r.body.getReader(),dec=new TextDecoder;let buf='',text='',fin=null;const calls=[];
   const eat=j=>{const c=j.choices?.[0];if(!c)return;const d=c.delta||c.message||{};if(d.content){text+=d.content;const v=bare(text);if(v)onText?.({text:v,delta:d.content})}
     for(const[i,t]of(d.tool_calls||[]).entries()){const k=t.index??i,x=calls[k]=calls[k]||{name:'',args:''};if(t.function?.name)x.name=t.function.name;if(t.function?.arguments)x.args+=typeof t.function.arguments==='string'?t.function.arguments:JSON.stringify(t.function.arguments)}if(c.finish_reason)fin=c.finish_reason};
@@ -48,13 +48,15 @@ async function once(m,body,{signal,onText}={}){
 }
 /** يجرب نماذج الوكيل بالترتيب حتى ينجح واحد. */
 async function run(role,body,o={}){
-  const skip=new Set,mine=role!=='see'&&own();let last;
-  if(mine)try{return await once(mine,body,o)}catch(e){if(e.code==='cancelled')throw e;last=e;o.step?.('النموذج الخاص لم يرد','أكمل بالنماذج المجانية')}
-  for(let i=0;i<6;i++){const m=await pick(role,{...o,skip});
+  const skip=new Set,c=own(),mine=c&&(role!=='see'||c.eye)?c:null;let last,own1;
+  if(mine)for(let i=0;i<2;i++)try{const r=await once(mine,body,o);if(r.text||r.calls.length)return r;own1=err('empty_completion');break}
+    catch(e){if(e.code==='cancelled')throw e;own1=e;if(e.code!=='rate_limited'||i)break;o.step?.('أنتظر دوري عند الخدمة','20 ثانية');await wait(20000,o.signal)}
+  if(own1)o.step?.('النموذج الخاص لم يرد','أجرب غيره');
+  for(let i=0;i<9;i++){let m;try{m=await pick(role,{...o,skip})}catch(e){if(e.code==='cancelled')throw e;throw own1||(last&&last.code!=='rate_limited'&&skip.size>=TEAM[role].length?last:err('need_engine'))}
     try{const r=await once(m,body,o);if(r.text||r.calls.length)return r;last=err('empty_completion')}
     catch(e){if(e.code==='cancelled')throw e;last=e;if(e.code==='prompt_too_large')throw e}
     skip.add(m)}
-  throw last||err('upstream_error');
+  throw own1||last||err('upstream_error');
 }
 /** إكمال الرد إن انقطع لبلوغ حد الطول. */
 async function full(role,messages,o={}){
@@ -81,7 +83,7 @@ async function ask(input,{tools,modelTier,signal,onText}={}){
   let msgs=typeof input==='string'?[{role:'user',content:input}]:input.map(m=>({role:m.role,content:m.content}));
   if(msgs.length>1&&msgs[0].role==='user')msgs[0].role='system';msgs=fold(msgs);
   if(!tools?.length)return full('write',msgs,{...o,onText});
-  const got=await gather('research',msgs,tools,deep?4:2,'أنت الآن «الباحث». لا تكتب الإجابة. استدعِ الأدوات لتجمع كل نص يلزم للسؤال: المادة نفسها كاملة، وما عدّلها أو ألغاها، وأقرب الأحكام التي طبقتها. اطلب عدة أدوات معًا. حين تكتفي اكتب كلمة: كفى.',o);
+  const got=await gather('research',msgs,tools,deep?4:2,'أنت الآن «الباحث». لا تكتب الإجابة. استدعِ الأدوات لتجمع كل نص يلزم للسؤال: المادة نفسها كاملة، وما عدّلها أو ألغاها، وأقرب الأحكام التي طبقتها. وإن كان السؤال عن دعوى أو طعن فاقرأ المادة التي تحدد المحكمة المختصة (في مجلس الدولة: المواد 10 و13 و14 و15 من القانون 47/1972). اطلب عدة أدوات معًا. حين تكتفي اكتب كلمة: كفى.',o);
   if(deep)got.push(...await gather('reverse',msgs,tools,2,'أنت الآن «الباحث العكسي». افترض أن الرأي المتوقع خطأ، وابحث بالأدوات عما يهدمه: نص خاص يقيّد العام، استثناء، تعديل أو إلغاء لاحق، حكم مخالف، ميعاد سقوط، أو عدم اختصاص.\nما وُجد حتى الآن:\n'+clip(evidence(got,9000),9000),o));
   const ev=evidence(got,deep?90000:46000),last=msgs.at(-1),body=[...msgs.slice(0,-1),{role:'user',content:last.content+(ev?'\n\nنصوص إضافية جمعها الباحث من القاعدة:\n'+ev:'')+'\n\nاكتب الإجابة الآن بالصيغة المحددة في أول الرسالة وحدها، سطرًا سطرًا، دون أي مقدمة. كل سطر «سند» ينتهي برمز نص من النصوص المعروضة عليك مثل [u123]، ولا تستعمل رمزًا لم يُعرض عليك.'}];
   let r=await full('write',body,{...o,onText});step?.('الكاتب',r.model);
@@ -116,7 +118,7 @@ sample.open=true;sample.step=null;
 /** يفحص نموذجًا خاصًا قبل حفظه. */
 sample.test=async c=>{const r=await once(c,{messages:[{role:'user',content:'اكتب كلمة واحدة: جاهز'}],max_tokens:300});if(!r.text)throw err('empty_completion');return r.text};
 sample.own=own;sample.setOwn=c=>{try{c?localStorage.setItem('mantouq:engine',JSON.stringify(c)):localStorage.removeItem('mantouq:engine')}catch{}};
-sample.team=TEAM;sample.models=MODELS;
+sample.free=FREE;sample.team=TEAM;sample.models=MODELS;
 
 /* ——— الإملاء: تسجيل ثم Whisper ——— */
 const dictation=()=>{if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)return null;let F=()=>{},S=()=>{},rec=null;
@@ -134,6 +136,6 @@ const db={doc:p=>({get:async()=>{const v=await idb.get(p);return snap(p.split('/
   collection:p=>{const Q=(f,d,n)=>({orderBy:(a,b)=>Q(a,b,n),limit:a=>Q(f,d,a),get:async()=>{let L=['updates','runs'].includes(p)?(await remote(p)).map(({id,...v})=>[id,v]):(await idb.under(p+'/')).map(([k,v])=>[k.slice(p.length+1),v]);if(f)L.sort((a,b)=>String(a[1][f]||'').localeCompare(String(b[1][f]||''))*(d==='desc'?-1:1));if(n)L=L.slice(0,n);return{docs:L.map(([k,v])=>snap(k,v)),metadata:{fromCache:false}}}});return Q()}};
 const snap=(id,v)=>({id,exists:v!==undefined,data:()=>v,metadata:{fromCache:false}});db.local=true;
 const caps={sample:async()=>sample,db:async()=>{await vault.pull(5000).catch(()=>{});return db},user:async()=>({id:async()=>'me'}),downloads:async()=>downloads,dictation:async()=>dictation()};
-window.claude={open:true,vault,use:async n=>caps[n]?caps[n]():null};
+window.claude={open:true,engine:sample,vault,use:async n=>caps[n]?caps[n]():null};
 // تثبيت الموقع على الشاشة الرئيسية للموبايل
 for(const[r,u]of[['manifest','app.webmanifest'],['icon','icon.svg']]){const l=document.createElement('link');l.rel=r;l.href=u;document.head.append(l)}

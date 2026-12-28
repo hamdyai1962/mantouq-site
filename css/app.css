@@ -156,3 +156,5 @@ dialog h2{padding-inline-end:56px}dialog .sub h2{padding:0}
 .sub details{margin-top:12px}.sub summary{cursor:pointer;color:var(--blue,currentColor)}
 /* على الشاشات الواسعة يزيح الشريط المفتوح المحتوى بدل أن يغطيه */
 @media(min-width:1100px){body:has(.rail.open){--rail:300px}main{transition:margin var(--mid) var(--ease)}}
+.steps3{margin:12px 0;padding-inline-start:22px;line-height:2}.steps3 a{color:var(--blue,currentColor);text-decoration:underline}
+.steps3{list-style:decimal}#engine{scroll-margin-top:64px}

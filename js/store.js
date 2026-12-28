@@ -36,6 +36,6 @@ export const store={
   async push(k,id){if(!this.db)return;const key=k+'/'+id;const prev=this.q.get(key)||Promise.resolve();const run=prev.then(async()=>{const v=this.mem[k][id],ref=this.db.doc(this.base+k+'/'+id);try{if(v===undefined)await ref.delete();else await ref.set(JSON.parse(JSON.stringify(v)))}catch(e){this.on?.(e)}});this.q.set(key,run);return run},
   put(k,id,v){this.mem[k][id]={...v,at:v.at||Date.now()};this.saveLocal(k);return this.push(k,id)},
   del(k,id){delete this.mem[k][id];this.saveLocal(k);return this.push(k,id)},
-  pref(k,v){const p=this.mem.prefs.main||{};if(v===undefined)return p[k];this.put('prefs','main',{...p,[k]:v,at:Date.now()})},
+  pref(k,v){const p=this.mem.prefs?.main||{};if(v===undefined)return p[k];this.put('prefs','main',{...p,[k]:v,at:Date.now()})},
   async updates(){if(!this.shared)return{items:[],runs:[]};try{const[a,b]=await race(Promise.all([this.shared.collection('updates').orderBy('date','desc').limit(400).get(),this.shared.collection('runs').orderBy('at','desc').limit(10).get()]),12000)||[];return{items:(a?.docs||[]).map(d=>({id:d.id,...d.data()})),runs:(b?.docs||[]).map(d=>({id:d.id,...d.data()}))}}catch{return{items:[],runs:[]}}}
 };

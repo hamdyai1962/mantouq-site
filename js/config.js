@@ -3,12 +3,14 @@ export const CFG={
   name:'عمدة القانون',
   api:'https://oygngvytknpcysuqihzv.supabase.co',
   key:'sb_publishable_DtyhSHkCOubWbUXzK4fwVw_G9UtUkWu',
-  // خدمة نماذج مفتوحة المصدر بلا حساب ولا مفتاح. الحد: طلبان في الدقيقة لكل نموذج من كل جهاز
+  // نماذج مفتوحة المصدر بلا حساب، للتجربة فقط: الحد الفعلي طلب واحد في السنة لكل نموذج من كل عنوان إنترنت (قيس في 28 ديسمبر 2026)
   ai:'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',
   // طريق بديل إن منع المتصفح الاتصال المباشر
   proxy:'/api/ai',
   rpm:2
 };
+/** خدمات يضيف المستخدم مفتاحه المجاني لها. eye: يقرأ الصور. */
+export const FREE={name:'Google',model:'gemma-4-31b-it',label:'Gemma 4 31B',base:'https://generativelanguage.googleapis.com/v1beta/openai',keys:'https://aistudio.google.com/apikey',eye:1};
 /** النماذج: كلها منشورة الأوزان. eye يقرأ الصور. */
 export const MODELS={
   deepseek:{id:'DeepSeek-V4.1-Flash-1017',n:'DeepSeek V4.1 Flash',eye:1},
@@ -22,12 +24,13 @@ export const MODELS={
   qwenVL:{id:'Qwen2.5-VL-72B-Instruct',n:'Qwen2.5 VL 72B',eye:1}
 };
 /** ترتيب النماذج لكل وكيل. أول نموذج متاح يعمل، وإن بلغ حده انتقل العمل إلى التالي.
-    الترتيب من تجربة فعلية في 28 ديسمبر 2026. لا يوجد Llama 3.3 هنا لأنه أخطأ في حساب سقوط دعوى التعويض (مادة 172 مدني). */
+    الترتيب من تجربة فعلية في 28 ديسمبر 2026. لا يوجد Llama 3.3 هنا لأنه أخطأ في حساب سقوط دعوى التعويض (مادة 172 مدني).
+    Qwen3.8 يقرأ الصور فقط: الخدمة لا تقبل منه بلا حساب نصًا يزيد على ألف حرف. */
 export const TEAM={
-  research:['qwen38','deepseek','qwen36','gptoss','qwenM','gemma','mistral','qwenL'],
-  reverse:['gptoss','qwen38','qwen36','deepseek','qwenM','qwenL','gemma'],
-  write:['deepseek','qwen38','gemma','qwen36','qwenM','qwenL','gptoss','mistral'],
-  review:['gemma','qwen38','deepseek','qwenM','gptoss','qwen36'],
+  research:['deepseek','qwen36','gptoss','qwenM','gemma','mistral','qwenL'],
+  reverse:['gptoss','qwen36','deepseek','qwenM','qwenL','gemma'],
+  write:['deepseek','gemma','qwen36','qwenM','qwenL','gptoss','mistral'],
+  review:['gemma','deepseek','qwenM','gptoss','qwen36'],
   see:['qwenVL','qwenL','gemma','qwen38','deepseek','qwen36','mistral'],
   hear:'whisper-large-v3'
 };
