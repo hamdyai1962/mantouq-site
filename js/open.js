@@ -209,7 +209,7 @@ const downloads={save:async({filename,data})=>{const a=document.createElement('a
 /* ——— ما رُصد حديثًا: من قاعدة Supabase، ومعه الدفعة المحفوظة مع الموقع ——— */
 async function remote(c){
   if(c==='runs')return(await rest_('runs?select=at,source,checked,added,note&order=at.desc&limit=12').catch(()=>[])).map((x,i)=>({id:'r'+i,at:x.at,added:x.added,checked:[x.source],note:x.note}));
-  const[a,b]=await Promise.all([rest_('feed?select=*&order=date.desc.nullslast&limit=160').catch(()=>[]),fetch('data/updates.json').then(r=>r.json()).catch(()=>[])]);const s=new Set(b.map(x=>x.url));return[...b,...a.filter(x=>!s.has(x.url))]}
+  const[a,b]=await Promise.all([rest_('feed?select=*&order=date.desc.nullslast&limit=160').catch(()=>[]),fetch((document.documentElement.dataset.d||'')+'data/updates.json').then(r=>r.json()).catch(()=>[])]);const s=new Set(b.map(x=>x.url));return[...b,...a.filter(x=>!s.has(x.url))]}
 const db={doc:p=>({get:async()=>{const v=await idb.get(p);return snap(p.split('/').pop(),v)},set:v=>idb.set(p,v),delete:()=>idb.del(p)}),
   collection:p=>{const Q=(f,d,n)=>({orderBy:(a,b)=>Q(a,b,n),limit:a=>Q(f,d,a),get:async()=>{let L=['updates','runs'].includes(p)?(await remote(p)).map(({id,...v})=>[id,v]):(await idb.under(p+'/')).map(([k,v])=>[k.slice(p.length+1),v]);if(f)L.sort((a,b)=>String(a[1][f]||'').localeCompare(String(b[1][f]||''))*(d==='desc'?-1:1));if(n)L=L.slice(0,n);return{docs:L.map(([k,v])=>snap(k,v)),metadata:{fromCache:false}}}});return Q()}};
 const snap=(id,v)=>({id,exists:v!==undefined,data:()=>v,metadata:{fromCache:false}});db.local=true;
