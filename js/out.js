@@ -29,3 +29,10 @@ export async function pdf(title,body,{head,cites}={}){
       const R=W-2*M-108,wrap=(t,f,lh)=>{x.font=f;x.textAlign='right';let cur='';const out=w=>{x.fillText(w,W-M,y+lh*.72);y+=lh};for(const w of t.split(/\s+/)){const z=cur?cur+' '+w:w;if(x.measureText(z).width>R&&cur){out(cur);cur=w}else cur=z}if(cur)out(cur)};wrap([c.p,c.t,c.s].filter(Boolean).join('، '),'700 17px Amiri',28);if(c.x)wrap(c.x,'400 15px Amiri',25);y=Math.max(y,top+94)+16}}
   flush();for(const[p,a,b,w,z,u]of links){doc.setPage(p);doc.link(a,b,w,z,{url:u})}return doc.output('blob');
 }
+/** نسخة من العقد بتعديلات متعقبة: المحذوف مشطوب والمقترح مضاف، ويقبلها أو يرفضها المستخدم في Word. الأصل لا يُمس. */
+export async function tracked(title,text,edits){const D=await lib('docx.iife.js','docx'),{norm}=await import('./ar.js'),F={ascii:'Simplified Arabic',hAnsi:'Simplified Arabic',cs:'Simplified Arabic',eastAsia:'Simplified Arabic'},o={rightToLeft:true,font:F,size:28,sizeComplexScript:28},date=new Date().toISOString().slice(0,19)+'Z',by={author:'عمدة القانون',date};let id=1,hit=0;
+  const P=c=>new D.Paragraph({bidirectional:true,alignment:D.AlignmentType.BOTH,spacing:{after:120,line:360},children:c}),ins=t=>new D.InsertedTextRun({...o,...by,id:id++,text:t}),del=t=>new D.DeletedTextRun({...o,...by,id:id++,text:t}),run=t=>new D.TextRun({...o,text:t});
+  const left=edits.map(e=>({...e,k:norm(e.find||'').replace(/[^\u0621-\u064a0-9 ]/g,' ').replace(/\s+/g,' ').trim()})),ch=[];
+  for(const l of parts(text)){if(!l.trim())continue;const n=norm(l).replace(/[^\u0621-\u064a0-9 ]/g,' ').replace(/\s+/g,' '),i=left.findIndex(e=>e.k.length>9&&n.includes(e.k));if(i<0){ch.push(P([run(l)]));continue}const e=left.splice(i,1)[0];hit++;ch.push(P([del(l),ins(e.put)]))}
+  if(left.length){ch.push(P([ins('بنود مقترحة لم يُحدد موضعها في العقد:')]));for(const e of left)ch.push(P([ins(`${e.name}: ${e.put}`)]))}
+  return{blob:await D.Packer.toBlob(new D.Document({creator:'عمدة القانون',title,features:{trackRevisions:true},sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1417,bottom:1134,right:1417,left:1417}}},children:ch}]})),hit,rest:left.length}}

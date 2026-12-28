@@ -134,3 +134,12 @@ dialog{border:0;border-radius:26px;background:var(--sheet);color:var(--ink);padd
 @media(max-height:620px) and (max-width:1000px){.sky{width:34dvh}.sub1{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media print{.rail,.top,.dock,.toast{display:none}main{margin:0}}
+/* جدول الورق */
+.papers .tw{overflow-x:auto;margin-block:14px}.papers table{border-collapse:collapse;width:100%;font-size:.92em}.papers th,.papers td{border-bottom:1px solid var(--line);padding:10px 8px;text-align:start;vertical-align:top}.papers thead th{font-weight:600;white-space:nowrap}.papers td .cite{display:block;margin-block-end:4px;text-align:start}.papers td textarea{min-width:130px;width:100%}.papers small{display:block;font-weight:400;opacity:.75}
+@media(max-width:760px){.papers thead{display:none}.papers tr{display:block;padding-block:12px;border-bottom:2px solid var(--line)}.papers th,.papers td{display:block;border:0;padding:4px 0}.papers td::before{content:attr(data-l) ': ';font-weight:600}.papers td .cite{display:inline-block;margin-inline-end:10px}}
+
+.mates{list-style:none;padding:0;margin:14px 0 18px}.mates li{display:flex;align-items:center;gap:12px;min-height:60px;border-bottom:1px solid var(--line)}.mates li>.plain,.mates li>span{display:grid;flex:1;min-width:0;text-align:start;line-height:1.45;padding:8px 0;background:none}.mates b{font-weight:600}.mates small{color:var(--muted);font-size:.84rem}.mates .need b,.mates .off b{color:var(--muted);font-weight:500}.mates .sw{flex:none;width:auto;padding:0;margin:0}.mates .btn.small{flex:none}
+.keyform{display:grid;gap:10px}.keyform .cite{justify-self:start}.more{margin-top:10px}.sub h3{font-size:1.02rem;font-weight:600;margin:20px 0 4px}#dlg label{display:grid;gap:6px;color:var(--muted);font-size:.92rem}#dlg select{width:100%;min-width:0}
+.council section{padding:12px 0;border-bottom:1px solid var(--line)}.council h4{font-size:1rem;font-weight:600;display:flex;gap:8px;align-items:baseline;margin:0 0 6px}.council h4 small{color:var(--muted);font-weight:400;font-size:.82rem}.council .after{margin-top:8px;padding-inline-start:14px;border-inline-start:3px solid var(--saf)}
+.vote{margin:16px 0 4px;padding:12px 16px;border-radius:18px;background:var(--tint)}.vote p{margin:0}.vote>p:first-child{display:flex;gap:10px;align-items:center;font-weight:600}.vote .why{margin-top:8px}.vote .hint{margin-top:6px}.vote.split{background:var(--wtint)}
+.plan{margin:6px 0}

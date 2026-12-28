@@ -1,6 +1,7 @@
 // النسخة المستقلة: تعطي الصفحة ما كانت تأخذه من Claude (نموذج، حفظ، تنزيل، إملاء) من نماذج وأدوات مفتوحة المصدر.
 // تُحمَّل خارج claude.ai فقط. الواجهة نفسها لا تعرف الفرق: كلاهما window.claude.use(اسم).
-import{CFG,MODELS,TEAM,FREE}from'./config.js';
+import{CFG,MODELS,TEAM,FREE,VIA,MEMBERS}from'./config.js';
+import*as C from'./council.js';
 import{idb,vault}from'./vault.js';
 const wait=(ms,s)=>new Promise((r,j)=>{const t=setTimeout(r,ms);s?.addEventListener('abort',()=>{clearTimeout(t);j(err('cancelled'))},{once:true})});
 const err=(code,text,cause)=>Object.assign(new Error(code),{code,text,cause});
@@ -11,7 +12,31 @@ const rid=()=>Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>'abcdefghi
 /* ——— اختيار النموذج وحدوده ——— */
 const used={},rest=mem('rest')||{},plain=mem('plain')||{};
 let road=mem('road')||'direct';
-const own=()=>{const c=mem('engine');return c?.base&&c?.model?c:null};
+const google=c=>c.hub&&(!c.via||c.via==='google')||/generativelanguage\.googleapis/.test(c.base||'');
+// إعداد النسخ السابقة: مفتاح Google كان محفوظًا وحده، فيصير حسابًا بين الحسابات
+{const e=mem('engine');if(e?.key&&google(e)){C.addAccount('google',e.key);if(e.model&&e.model!=='gemini-helium')C.setSeat('gemini',{via:'google',model:e.model});localStorage.removeItem('mantouq:engine')}}
+/** النموذج الذي يبحث ويكتب: خدمة خاصة إن وُجدت، ثم Gemini بحساب المستخدم، ثم محرك المنصة، ثم أول نموذج شغّله. */
+const own=()=>{const c=mem('engine');if(c?.base&&c?.model)return c;const g=C.seat(MEMBERS[0],null);return g.at==='on'&&g.via==='google'?{name:'Google',label:g.label,base:VIA.google.base,model:g.model,fast:g.model!=='gemini-helium'?'gemini-helium':undefined,key:g.key,eye:1,effort:g.effort}:null};
+const lead=()=>{const m=C.active(null)[0];return m?{...m,name:VIA[m.via].n,eye:/gemini|chatgpt|claude/.test(m.id)}:null};
+/** محرك المنصة: يفعّله المالك مرة واحدة بمفتاحه، فيعمل لكل زائر. المفتاح عند الخادم وحده. */
+let hub=null;const THINK=CFG.api+'/functions/v1/think',hubOf=s=>s?.on?{name:'محرك المنصة',label:FREE.models[s.model]?.n||s.model,base:THINK,model:s.model,key:CFG.key,eye:1,hub:1,vias:s.vias||['google']}:null;
+hub=hubOf(mem('hub'));
+// العودة من صفحة دخول OpenRouter
+export const back=/[?&]code=/.test(location.search)?C.signedIn().then(a=>{if(a){C.catalog('openrouter').catch(()=>{});setTimeout(()=>{dispatchEvent(new CustomEvent('note',{detail:'دخلت بحساب OpenRouter. اختار النماذج اللي تشتغل'}));sample.redraw?.()},400)}}).catch(()=>setTimeout(()=>dispatchEvent(new CustomEvent('note',{detail:'الدخول ما اكتملش. جرّب تاني'})),400)):null;
+export const asked=fetch(THINK,{headers:{apikey:CFG.key},signal:AbortSignal.timeout?.(7000)}).then(r=>r.json()).then(s=>{mem('hub',s);hub=hubOf(s);sample.claimed=!!s.claimed;sample.redraw?.();dispatchEvent(new Event('hub'))}).catch(()=>{});
+const strong=()=>own()||(C.seats().gemini?.on!==false?hub:null)||lead()||hub;
+/** مقدار التفكير لكل وكيل عند نماذج Gemini. */
+const EFFORT={research:'medium',reverse:'high',write:'high',review:'high',quick:'high',chat:'low',terms:'minimal',see:'medium'};
+let pace='high';
+const tune=(c,role,body)=>{const b={...body};
+  if(google(c)){const fast=['chat','terms','see','research'].includes(role)&&c.fast||c.model;let e=role==='think'?c.effort||'medium':role==='vote'?'low':EFFORT[role]||'high';if(e==='high'&&pace!=='high'&&role!=='think')e=pace;if(c.hub&&e==='xhigh')e='high';delete b.temperature;return{...b,_model:fast,max_tokens:role==='chat'||role==='terms'?6000:32000,reasoning_effort:e==='minimal'&&fast!=='gemini-helium'?'low':e}}
+  if(!c.via)return{...b,max_tokens:Math.max(b.max_tokens||0,8000)};
+  delete b.temperature;const E=C.effortsOf(c.via,c.model),want=role==='vote'||role==='chat'||role==='terms'?'low':c.effort||'medium',e=E.includes(want)?want:E.includes('medium')?'medium':E[0];b.max_tokens=c.room?2300:role==='vote'?3000:role==='write'?16000:8000;
+  if(c.via==='groq')return{...b,reasoning_effort:e||'medium',...(/gpt-oss/.test(c.model)?{include_reasoning:false}:{reasoning_format:'hidden'})};
+  if(c.via==='openrouter')return{...b,...(e?{reasoning:{effort:e,exclude:true}}:{})};
+  if(c.via==='plan'){delete b.max_tokens;return{...b,reasoning_effort:e}}
+  if(c.via==='openai'){b.max_completion_tokens=b.max_tokens;delete b.max_tokens;return{...b,reasoning_effort:e}}
+  if(c.via==='zai')return{...b,thinking:{type:e==='low'?'disabled':'enabled'}};return b};
 const freeAt=m=>{const now=Date.now(),L=(used[m]=(used[m]||[]).filter(t=>now-t<61000));return Math.max(rest[m]||0,L.length<CFG.rpm?0:L[0]+61000)};
 /** أول نموذج متاح في قائمة الوكيل، أو انتظار الأقرب. */
 async function pick(role,{signal,step,skip=new Set}={}){
@@ -25,12 +50,12 @@ const bare=t=>t.replace(/<think>[\s\S]*?(<\/think>|$)/g,'').replace(/^[\s\S]*?<\
 
 /** طلب واحد لنموذج واحد مع قراءة الرد متدفقًا. */
 async function once(m,body,{signal,onText}={}){
-  const mine=typeof m==='object',cfg=mine?m:null,id=mine?m.model:MODELS[m].id;
+  const mine=typeof m==='object',cfg=mine?m:null,id=mine?body._model||m.model:MODELS[m].id;if(mine){body={...body};delete body._model}
   const send=async(extra)=>{
     const url=mine?m.base.replace(/\/$/,'')+'/chat/completions':(road==='direct'?CFG.ai:CFG.proxy)+'/chat/completions';
     if(!mine)(used[m]=used[m]||[]).push(Date.now());
-    const ctl=new AbortController,stop=()=>ctl.abort();signal?.addEventListener('abort',stop,{once:true});const slow=setTimeout(stop,120000);
-    try{return[await fetch(url,{method:'POST',signal:ctl.signal,headers:{'content-type':'application/json',...(cfg?.key?{authorization:'Bearer '+cfg.key}:{})},body:JSON.stringify({model:id,stream:true,temperature:.2,max_tokens:4000,...body,...extra})}),()=>{clearTimeout(slow);signal?.removeEventListener('abort',stop)}]}
+    const ctl=new AbortController,stop=()=>ctl.abort();signal?.addEventListener('abort',stop,{once:true});const slow=setTimeout(stop,mine?290000:120000);
+    try{return[await fetch(url,{method:'POST',signal:ctl.signal,headers:{'content-type':'application/json',...(cfg?.key?{authorization:'Bearer '+cfg.key}:{})},body:JSON.stringify({model:id,stream:true,...(mine&&(google(cfg)||cfg.via)?{}:{temperature:.2}),...(cfg?.hub&&cfg.via?{via:cfg.via}:{}),max_tokens:4000,...body,...extra})}),()=>{clearTimeout(slow);signal?.removeEventListener('abort',stop)}]}
     catch(e){clearTimeout(slow);if(signal?.aborted)throw err('cancelled');throw e}};
   const soft=mine||plain[m]||body.reasoning_effort?{}:{reasoning_effort:'low'};
   let r,done;
@@ -38,20 +63,24 @@ async function once(m,body,{signal,onText}={}){
   catch(e){if(e.code==='cancelled')throw e;if(!mine&&road==='direct'&&e instanceof TypeError){road='proxy';mem('road','proxy');[r,done]=await send(soft)}else throw err('upstream_error',null,e)}
   if((r.status===400||r.status===422)&&soft.reasoning_effort){done();plain[m]=1;mem('plain',plain);[r,done]=await send({})}
   if(!r.ok){done();const t=await r.text().catch(()=>'');if(!mine){const s=+r.headers.get('retry-after')||0;rest[m]=Date.now()+(r.status===429?(s||35)*1000:r.status>=500?120000:r.status===404?36e5:0);if(s>3600)mem('rest',Object.fromEntries(Object.entries(rest).filter(([,t])=>t>Date.now()+36e5)))}
-    throw Object.assign(err(r.status===429?'rate_limited':r.status===413||/too long/i.test(t)&&mine?'prompt_too_large':r.status===401||r.status===403?'bad_key':'upstream_error',clip(t,300)),{status:r.status})}
+    throw Object.assign(err(r.status===429?/daily|platform limit/.test(t)?'day_limit':'rate_limited':r.status===413||/too long/i.test(t)&&mine?'prompt_too_large':r.status===401||r.status===403||/api key/i.test(t)?'bad_key':'upstream_error',clip(t,300)),{status:r.status,after:+r.headers.get('retry-after')||0})}
   const rd=r.body.getReader(),dec=new TextDecoder;let buf='',text='',fin=null;const calls=[];
   const eat=j=>{const c=j.choices?.[0];if(!c)return;const d=c.delta||c.message||{};if(d.content){text+=d.content;const v=bare(text);if(v)onText?.({text:v,delta:d.content})}
-    for(const[i,t]of(d.tool_calls||[]).entries()){const k=t.index??i,x=calls[k]=calls[k]||{name:'',args:''};if(t.function?.name)x.name=t.function.name;if(t.function?.arguments)x.args+=typeof t.function.arguments==='string'?t.function.arguments:JSON.stringify(t.function.arguments)}if(c.finish_reason)fin=c.finish_reason};
+    for(const[i,t]of(d.tool_calls||[]).entries()){const k=t.index??i,x=calls[k]=calls[k]||{name:'',args:''};if(t.id)x.id=t.id;if(t.extra_content)x.extra=t.extra_content;if(t.function?.name)x.name=t.function.name;if(t.function?.arguments)x.args+=typeof t.function.arguments==='string'?t.function.arguments:JSON.stringify(t.function.arguments)}if(c.finish_reason)fin=c.finish_reason};
   try{for(;;){const{done:end,value}=await rd.read();if(value)buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const l=buf.slice(0,i).trim();buf=buf.slice(i+1);if(l.startsWith('data:')){const s=l.slice(5).trim();if(s&&s!=='[DONE]'){let j;try{j=JSON.parse(s)}catch{continue}if(j.error)throw err('upstream_error',j.error.message);eat(j)}}}if(end)break}if(buf.trim().startsWith('{'))try{eat(JSON.parse(buf))}catch{}}
   catch(e){if(signal?.aborted)throw err('cancelled',bare(text));if(e.code)throw e;if(!text)throw err('upstream_error',null,e);fin='length'}finally{done()}
-  return{text:bare(text),calls:calls.filter(c=>c?.name),fin,model:mine?(m.name||m.model):MODELS[m].n};
+  return{text:bare(text),calls:calls.filter(c=>c?.name),fin,model:mine?(m.via?m.n:FREE.models[id]?.n||m.label||id):MODELS[m].n};
 }
 /** يجرب نماذج الوكيل بالترتيب حتى ينجح واحد. */
 async function run(role,body,o={}){
-  const skip=new Set,c=own(),mine=c&&(role!=='see'||c.eye)?c:null;let last,own1;
-  if(mine)for(let i=0;i<2;i++)try{const r=await once(mine,body,o);if(r.text||r.calls.length)return r;own1=err('empty_completion');break}
-    catch(e){if(e.code==='cancelled')throw e;own1=e;if(e.code!=='rate_limited'||i)break;o.step?.('أنتظر دوري عند الخدمة','20 ثانية');await wait(20000,o.signal)}
-  if(own1)o.step?.('النموذج الخاص لم يرد','أجرب غيره');
+  const skip=new Set,c=strong(),mine=c&&(role!=='see'||c.eye)?c:null;let last,own1;
+  // نموذج قوي: يحاول به، ثم ببدائله عند الخدمة نفسها إن بلغ حده أو تعطل
+  if(mine){const b=tune(mine,role,body),alts=[b._model,...(google(mine)&&!mine.hub?FREE.alt.filter(x=>x!==(b._model||mine.model)):[undefined])];
+    for(const[i,alt]of alts.entries())for(let k=0;k<2;k++){try{const r=await once(mine,alt?{...b,_model:alt,...(b.reasoning_effort==='minimal'&&alt!=='gemini-helium'?{reasoning_effort:'low'}:{})}:b,o);if(r.text||r.calls.length)return r;own1=err('empty_completion')}
+      catch(e){if(e.code==='cancelled'||e.code==='prompt_too_large')throw e;own1=e;if(['bad_key','day_limit'].includes(e.code)||e.status===400)break;if(e.code==='rate_limited'&&!k){const s=Math.min(40,Math.max(8,e.after||20));o.step?.('أنتظر دوري عند الخدمة',s+' ثانية');await wait(s*1000,o.signal);continue}}
+      break}
+    // لا يُستبدل النموذج القوي بنموذج صغير في الرأي القانوني: خطأ صريح أصدق من رأي ضعيف
+    if(own1&&!o.short&&role!=='see')throw own1.code==='day_limit'?own1:Object.assign(err(own1.code==='bad_key'?'bad_key':'strong_busy',own1.text),{status:own1.status})}
   for(let i=0;i<9;i++){let m;try{m=await pick(role,{...o,skip})}catch(e){if(e.code==='cancelled')throw e;throw own1||(last&&last.code!=='rate_limited'&&skip.size>=TEAM[role].length?last:err('need_engine'))}
     try{const r=await once(m,body,o);if(r.text||r.calls.length)return r;last=err('empty_completion');if(o.short&&body.reasoning_effort!=='none'){body={...body,reasoning_effort:'none'};continue}}
     catch(e){if(e.code==='cancelled')throw e;last=e;if(e.code==='prompt_too_large')throw e;if(e.code==='rate_limited'&&o.short&&i<2)continue}
@@ -60,9 +89,14 @@ async function run(role,body,o={}){
 }
 /** إكمال الرد إن انقطع لبلوغ حد الطول. */
 async function full(role,messages,o={}){
-  let text='',r;for(let i=0;i<5;i++){const base=text;r=await run(role,{messages:i?fold([...messages,{role:'assistant',content:text},{role:'user',content:'أكمل من آخر حرف كتبته مباشرة، بلا إعادة ولا مقدمة.'}]):messages,...(o.short?{max_tokens:own()?3000:500,temperature:role==='chat'?.5:role==='quick'?.2:.1,...(own()?{}:{reasoning_effort:'none'})}:{})},{...o,onText:o.onText&&(x=>o.onText({text:base+x.text,delta:x.delta}))});text=base+r.text;if(r.fin!=='length'||o.short)break}
+  let text='',r;for(let i=0;i<5;i++){const base=text;r=await run(role,{messages:i?fold([...messages,{role:'assistant',content:text},{role:'user',content:'أكمل من آخر حرف كتبته مباشرة، بلا إعادة ولا مقدمة.'}]):messages,...(o.short?{max_tokens:strong()?3000:500,temperature:role==='chat'?.5:role==='quick'?.2:.1,...(strong()?{}:{reasoning_effort:'none'})}:{})},{...o,onText:o.onText&&(x=>o.onText({text:base+x.text,delta:x.delta}))});text=base+r.text;if(r.fin!=='length'||o.short)break}
   return{text,truncated:r.fin==='length',model:r.model}}
 
+/** عضو في المجلس يتكلم. ينتظر دوره مرة واحدة قصيرة، وإن رفضت الخدمة درجة التفكير أعاد الطلب من دونها. */
+const speaker=max=>async(m,text,signal,kind)=>{const body=tune(m,kind==='vote'&&!max?'vote':'think',{messages:[{role:'user',content:text}]});let b=body;
+  for(let i=0;i<3;i++)try{return(await once(m,b,{signal})).text.replace(/\*\*|^#+ /gm,'').trim()}
+    catch(e){if(signal.aborted)return'';if(e.status===400&&(b.reasoning||b.reasoning_effort||b.thinking)){b={...b};delete b.reasoning;delete b.reasoning_effort;delete b.thinking;continue}if(e.code!=='rate_limited'||i)return'';const s=e.after||6;if(s>(max?40:9))return'';await wait(s*1000+300,signal).catch(()=>{});if(signal.aborted)return''}return''};
+const within=(p,ms,x)=>Promise.race([p.catch(e=>{if(e.code==='cancelled')throw e;return x}),new Promise(r=>setTimeout(()=>r(x),ms))]);
 /* ——— الوكلاء ——— */
 const toolDefs=T=>T.map(t=>({type:'function',function:{name:t.name,description:t.description,parameters:t.inputSchema}}));
 async function gather(role,msgs,tools,rounds,note,o){
@@ -70,22 +104,46 @@ async function gather(role,msgs,tools,rounds,note,o){
   for(let i=0;i<rounds;i++){
     let r;try{r=await run(role,{messages:ms,tools:toolDefs(tools),tool_choice:'auto',max_tokens:1500},o)}catch(e){if(e.code==='cancelled'||!i&&!got.length&&e.code==='prompt_too_large')throw e;break}
     o.step?.(role==='reverse'?'الباحث العكسي':'الباحث',r.model);
-    if(!r.calls.length)break;const calls=r.calls.slice(0,6).map(c=>({...c,id:rid()}));
-    ms.push({role:'assistant',content:r.text||'',tool_calls:calls.map(c=>({id:c.id,type:'function',function:{name:c.name,arguments:c.args||'{}'}}))});
+    if(!r.calls.length)break;const calls=r.calls.slice(0,8).map(c=>({...c,id:c.id||rid()}));
+    ms.push({role:'assistant',content:r.text||'',tool_calls:calls.map(c=>({id:c.id,type:'function',function:{name:c.name,arguments:c.args||'{}'},...(c.extra?{extra_content:c.extra}:{})}))});
     const out=await Promise.all(calls.map(async c=>{const k=c.name+c.args;if(did.has(k))return{note:'طلبت هذا من قبل.'};did.add(k);let a;try{a=JSON.parse(c.args||'{}')}catch{return{note:'صيغة الطلب غير صحيحة.'}}if(!T[c.name])return{note:'أداة غير معروفة.'};try{const x=await T[c.name].execute(a);got.push(x);return x}catch(e){return{note:'تعذر التنفيذ.'}}}));
-    out.forEach((x,j)=>ms.push({role:'tool',tool_call_id:calls[j].id,content:clip(JSON.stringify(x),14000)}));
+    out.forEach((x,j)=>ms.push({role:'tool',tool_call_id:calls[j].id,name:calls[j].name,content:clip(JSON.stringify(x),14000)}));
   }
   return got}
 /** نصوص بلا تكرار، حسب رمزها. */
 const evidence=(got,cap=52000)=>{const M=new Map;const walk=x=>{if(Array.isArray(x))x.forEach(walk);else if(x&&typeof x==='object'){if(x.id&&x.text)(!M.has(x.id)||M.get(x.id).text.length<x.text.length)&&M.set(x.id,x);else if(x.results)walk(x.results);else M.set('_'+M.size,x)}};got.forEach(walk);let s='';for(const v of M.values()){const j=JSON.stringify(v);if(s.length+j.length>cap)break;s+=j+'\n'}return s};
-async function ask(input,{tools,modelTier,signal,onText}={}){
-  const step=sample.step,o={signal,step},deep=modelTier==='complex';
+const DIG='أنت الآن «الباحث». لا تكتب الإجابة. استدعِ الأدوات لتجمع كل نص يلزم للسؤال: المادة نفسها كاملة، وما عدّلها أو ألغاها، وأقرب الأحكام التي طبقتها. وإن كان السؤال عن دعوى أو طعن فاقرأ المادة التي تحدد المحكمة المختصة (في مجلس الدولة: المواد 10 و13 و14 و15 من القانون 47/1972). اطلب عدة أدوات معًا. حين تكتفي اكتب كلمة: كفى.',
+  FLIP='أنت الآن «الباحث العكسي». افترض أن الرأي المتوقع خطأ، وابحث بالأدوات عما يهدمه: نص خاص يقيّد العام، استثناء، تعديل أو إلغاء لاحق، حكم مخالف، ميعاد سقوط، أو عدم اختصاص.\nما وُجد حتى الآن:\n',
+  FORM='اكتب الإجابة الآن بالصيغة المحددة في أول الرسالة وحدها، سطرًا سطرًا، دون أي مقدمة. كل سطر «سند» ينتهي برمز نص من النصوص المعروضة عليك مثل [u123]، ولا تستعمل رمزًا لم يُعرض عليك.';
+const toWrite=(msgs,ev,talk)=>[...msgs.slice(0,-1),{role:'user',content:msgs.at(-1).content+(ev?'\n\nنصوص إضافية جمعها الباحث من القاعدة:\n'+ev:'')+talk+'\n\n'+FORM}];
+/** رد واحد يتفق عليه المجلس: آراء في الوقت نفسه، ثم مسودة، ثم تصويت، ثم تعديل بما صح من الاعتراضات وتصويت ثانٍ. */
+async function agree(L,msgs,tools,{signal,step,max,onText}){
+  const t0=Date.now(),o={signal,step,max,speak:speaker(max)},quiet={signal},last=msgs.at(-1);pace=max?'high':'medium';
+  const seen=(String(msgs[0].role==='system'?msgs[0].content:'').match(/نصوص وجدها البحث الأولي[^\n]*\n(\[[^\n]*\])/)||[])[1],base=(()=>{try{return evidence([JSON.parse(seen)],30000)}catch{return''}})();
+  const prev=msgs.slice(1,-1).slice(-2).map(m=>`${m.role==='user'?'قال السائل قبلها':'وكان الرد'}: ${clip(String(m.content),500)}`).join('\n'),q=`${prev?prev+'\n\n':''}المسألة: ${clip(String(last.content),5000)}`;
+  let A,B=[],got=[];
+  if(max){got=await gather('research',msgs,tools,4,DIG,o);got.push(...await gather('reverse',msgs,tools,2,FLIP+clip(evidence(got,9000),9000),o));const e=base+evidence(got,60000);A=await C.opinions(L,q,e,o);B=await C.debate(L,A,q,e,o)}
+  else[A,got]=await Promise.all([C.opinions(L,q,base,o),within(gather('research',msgs,tools,1,DIG,quiet),15000,[])]);
+  o.skip=A.map(a=>!a);const add=evidence(got,max?90000:30000),ev=base+add,said=A.map((a,i)=>[a,B[i]]).filter(x=>x[0]);
+  const talk=said.length?'\n\nمحضر مجلس من نماذج مختلفة درس كل منها المسألة وحده:\n'+said.map(([a,b],i)=>`— العضو ${i+1}\n${clip(a,2200)}${b?`\nبعد النقاش:\n${clip(b,1500)}`:''}`).join('\n\n')+'\n\nأنت رئيس المجلس. اكتب الرد الذي يمكن أن يوافق عليه الجميع لأنه ثابت بالنصوص، لا لأنه وسط بين الآراء. خذ من كل عضو ما ثبت، واترك ما لا سند له. ما بقي محل خلاف حقيقي فاذكره في «خصم» أو «لو» أو «فجوة». لا تذكر المجلس ولا الأعضاء في الإجابة.':'';
+  const body=toWrite(msgs,add,talk);step?.('الكاتب','');let how='first';let r=await full('write',body,{signal,step,onText}),V=await C.vote(L,q,r.text,ev,o),n=1;
+  while(C.tally(V).no&&n<(max?3:2)&&Date.now()-t0<(max?420000:75000)){step?.('المجلس يعدّل','');
+    const v=await full('write',fold([...body,{role:'assistant',content:r.text},{role:'user',content:'عُرض الرد على المجلس، وهذه الاعتراضات:\n'+V.filter(x=>x.at==='no').map((x,i)=>`${i+1}. ${x.why||'اعتراض بلا سبب مكتوب'}`).join('\n')+'\n\nافحص كل اعتراض على النصوص. إن صح فعدّل الرد به. وإن لم يصح فأبقِ رأيك واذكر النقطة بأمانة في «خصم» أو «فجوة». أعد كتابة الإجابة كاملة بالصيغة نفسها، ولا تذكر المجلس ولا المراجعة.'}]),{signal,step,onText}).catch(e=>{if(e.code==='cancelled')throw e;return null});
+    if(!v||!/(?:رأي|رد|مستند)\s*:/.test(v.text))break;r=v;V=await C.vote(L,q,r.text,ev,o);n++}
+  // ما زال الخلاف قائمًا: لا يُفرض اتفاق على حكم واحد، بل يُكتب الخلاف نفسه بأمانة، وهذا ما يصح أن يوافق عليه الجميع
+  if(n>1)how='edited';if(C.tally(V).no&&Date.now()-t0<(max?540000:110000)){step?.('المجلس يحرر الخلاف','');
+    const v=await full('write',fold([...body,{role:'assistant',content:r.text},{role:'user',content:'بقي في المجلس خلاف حقيقي:\n'+V.filter(x=>x.at==='no').map((x,i)=>`${i+1}. ${x.why||'اعتراض بلا سبب مكتوب'}`).join('\n')+'\n\nأعد كتابة الإجابة كاملة بالصيغة نفسها، على أن تصف الخلاف بدل أن تحسمه: ابدأ «رأي» بما هو متفق عليه، ثم قل إن المسألة تحتمل رأيين. اجعل لكل رأي سطر «سند» بنصه، وقل أيهما أقوى في النصوص ولماذا إن كان ذلك ظاهرًا. ثم سطر «سند» أخير يبدأ بعبارة «الأضمن لك»: التصرف الذي يحمي السائل على الرأيين معًا. لا تذكر المجلس.'}]),{signal,step,onText}).catch(e=>{if(e.code==='cancelled')throw e;return null});
+    if(v&&/رأي\s*:/.test(v.text)){const W=await C.vote(L,q,r.text===v.text?r.text:v.text,ev,{...o,dispute:1});if(C.tally(W).no<=C.tally(V).no){r=v;V=W;how='dispute'}}}
+  return{...r,how,council:L.map((m,i)=>({n:m.label,by:m.by,a:clip(A[i]||'',1500),b:clip(B[i]||'',1100),at:V[i].at,why:V[i].why})),ms:Date.now()-t0}}
+async function ask(input,{tools,modelTier,signal,onText,council:sit}={}){
+  const step=sample.step,o={signal,step},deep=modelTier==='complex';pace='high';
   let msgs=typeof input==='string'?[{role:'user',content:input}]:input.map(m=>({role:m.role,content:m.content}));
   if(msgs.length>1&&msgs[0].role==='user')msgs[0].role='system';msgs=fold(msgs);
   if(!tools?.length)return full('write',msgs,{...o,onText});
-  const got=await gather('research',msgs,tools,deep?4:2,'أنت الآن «الباحث». لا تكتب الإجابة. استدعِ الأدوات لتجمع كل نص يلزم للسؤال: المادة نفسها كاملة، وما عدّلها أو ألغاها، وأقرب الأحكام التي طبقتها. وإن كان السؤال عن دعوى أو طعن فاقرأ المادة التي تحدد المحكمة المختصة (في مجلس الدولة: المواد 10 و13 و14 و15 من القانون 47/1972). اطلب عدة أدوات معًا. حين تكتفي اكتب كلمة: كفى.',o);
-  if(deep)got.push(...await gather('reverse',msgs,tools,2,'أنت الآن «الباحث العكسي». افترض أن الرأي المتوقع خطأ، وابحث بالأدوات عما يهدمه: نص خاص يقيّد العام، استثناء، تعديل أو إلغاء لاحق، حكم مخالف، ميعاد سقوط، أو عدم اختصاص.\nما وُجد حتى الآن:\n'+clip(evidence(got,9000),9000),o));
-  const ev=evidence(got,deep?90000:46000),last=msgs.at(-1),body=[...msgs.slice(0,-1),{role:'user',content:last.content+(ev?'\n\nنصوص إضافية جمعها الباحث من القاعدة:\n'+ev:'')+'\n\nاكتب الإجابة الآن بالصيغة المحددة في أول الرسالة وحدها، سطرًا سطرًا، دون أي مقدمة. كل سطر «سند» ينتهي برمز نص من النصوص المعروضة عليك مثل [u123]، ولا تستعمل رمزًا لم يُعرض عليك.'}];
+  const L=sit&&strong()?C.active(hub):[];if(L.length>1)return agree(L,msgs,tools,{...o,max:sit==='max',onText});
+  const got=await gather('research',msgs,tools,deep?4:2,DIG,o);
+  if(deep)got.push(...await gather('reverse',msgs,tools,2,FLIP+clip(evidence(got,9000),9000),o));
+  const ev=evidence(got,deep?90000:46000),last=msgs.at(-1),body=toWrite(msgs,ev,'');
   let r=await full('write',body,{...o,onText});step?.('الكاتب',r.model);
   if(deep&&!/^\s*مستند\s*:/m.test(r.text)){
     try{const c=await run('review',{messages:fold([...msgs.slice(0,1),{role:'user',content:`أنت «المراجع». هذه إجابة كتبها زميلك عن السؤال:\n${clip(last.content,3000)}\n\nالنصوص المتاحة:\n${clip(ev,30000)}\n\nالإجابة:\n${r.text}\n\nافحصها جملة جملة: هل النص المشار إليه يقول ذلك فعلًا؟ هل أُغفل استثناء أو تعديل ظاهر في النصوص؟ هل الخلاصة أقوى من سندها؟ إن كانت سليمة فاكتب كلمة واحدة: سليم. وإلا فاكتب الأخطاء فقط، كل خطأ في سطر مع تصحيحه.`}]),max_tokens:1500},o);step?.('المراجع',c.model);
@@ -116,8 +174,19 @@ export const sample=(input,o={})=>o.role?full(o.role,fold(input.map((m,i)=>({rol
 sample.limits=async()=>({tools:{maxCount:16},webSearch:{maxSearches:4},images:{maxCount:2,mediaTypes:['image/jpeg','image/png']},maxPromptBytes:1500000});
 sample.open=true;sample.step=null;
 /** يفحص نموذجًا خاصًا قبل حفظه. */
-sample.test=async c=>{const r=await once(c,{messages:[{role:'user',content:'اكتب كلمة واحدة: جاهز'}],max_tokens:300});if(!r.text)throw err('empty_completion');return r.text};
-sample.own=own;sample.setOwn=c=>{try{c?localStorage.setItem('mantouq:engine',JSON.stringify(c)):localStorage.removeItem('mantouq:engine')}catch{}};
+sample.test=async c=>{const r=await once(c,tune(c,'chat',{messages:[{role:'user',content:'اكتب كلمة واحدة: جاهز'}],max_tokens:300}));if(!r.text)throw err('empty_completion');return r.text};
+sample.own=own;sample.strong=strong;sample.hub=()=>hub;
+sample.council=C;sample.vias=VIA;sample.table=()=>C.table(hub);
+/** يجرب مفتاحًا قبل حفظه، ثم يجلب قائمة نماذج خدمته. */
+sample.join=async(via,key)=>{const one=()=>once({via,base:C.baseOf(via),model:Object.values(MEMBERS.find(m=>m.ways[via])?.ways||{})[0]&&MEMBERS.find(m=>m.ways[via]).ways[via],key,label:via},{messages:[{role:'user',content:'قل: تمام'}],max_tokens:400});
+  if(via==='openrouter'){const r=await fetch(VIA.openrouter.base+'/key',{headers:{authorization:'Bearer '+key}});if(!r.ok)throw err('bad_key');await C.catalog(via).catch(()=>{})}
+  else if(via==='nvidia'){await one();await C.catalog(via,key).catch(()=>{})}
+  else{const fresh=mem('cat:'+via);if(fresh)mem('cat:'+via,null);try{await C.catalog(via,key)}catch(e){if(e.code==='bad_key')throw e;await one()}}
+  return C.addAccount(via,key)};
+/** يحفظ مفتاح المالك عند الخادم فيعمل لكل زائر. الرمز لمرة واحدة، وبعدها رمز سري على جهاز المالك. */
+sample.owner=()=>mem('owner');
+sample.share=async({code,key,model,via='google',on=true})=>{const o=mem('owner')||Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');const r=await fetch(THINK+'/owner',{method:'POST',headers:{'content-type':'application/json',apikey:CFG.key},body:JSON.stringify({code,key,model,via,on,owner:o})}),j=await r.json().catch(()=>({}));if(!j.ok)throw err(j.why||'net',j.text);mem('owner',o);const s={on,model:j.model,claimed:true,vias:j.vias||hub?.vias||['google']};mem('hub',s);hub=hubOf(s);return s};
+sample.setOwn=c=>{try{c?localStorage.setItem('mantouq:engine',JSON.stringify(c)):localStorage.removeItem('mantouq:engine')}catch{}};
 sample.free=FREE;sample.team=TEAM;sample.models=MODELS;
 
 /* ——— الإملاء: تسجيل ثم Whisper ——— */
