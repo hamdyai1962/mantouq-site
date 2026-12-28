@@ -177,7 +177,7 @@ export class Brain{
   /** يستخرج من محررات السائل أسلوبه في الكتابة، ليُتبع في محرراته القادمة. */
   async style(files,signal){const S=this.shield(null);const r=await this.sample([{role:'user',content:S.out(`هذه محررات كتبها محامٍ مصري. استخرج دليل أسلوبه في 8 إلى 12 سطرًا قصيرًا، كل سطر تعليمة تصلح لمن يكتب مكانه: افتتاحيته، وترتيب الأجزاء، وعباراته المتكررة، وطول الجملة، وصيغة الطلبات والخاتمة، وما يتجنبه. لا تذكر أسماء ولا وقائع. اكتب الأسطر وحدها.\n\n${files.slice(0,10).map(f=>'=== '+clip(f.text,9000)).join('\n\n')}`)}],{...(this.sample.open?{}:{modelTier:'default',cache:false}),signal});return r.text.replace(/\*\*|^#+ /gm,'').trim()}
   /** يحوّل الرد إلى أسطر، ويفحص كل سند: هل الرمز مسترجع فعلًا؟ وهل كل رقم مادة أو حكم ورد في نص مقروء؟ */
-  parse(text,ctx,final){
+  parse(text,ctx,final){text=String(text||'').replace(/(^|\n)\s*سند\s+(?=الأضمن لك)/g,'$1سند: ');
     const K='رأي|سند|فجوة|لو|خصم|ميعاد|تالي|ذاكرة|رد|مستند|بند|واقعة',re=new RegExp(`^[\\s*#-]*(${K})\\s*[:：]\\s*`);const lines=[];let doc=null;
     const first=text.search(new RegExp(`(?:^|\\n)[\\s*#-]*(?:${K})\\s*[:：]`));const body=first>0?text.slice(first).trimStart():text;
     for(const raw of body.split('\n')){if(doc){doc.body+=raw+'\n';continue}const m=raw.match(re);if(m){const v=raw.slice(m[0].length).trim();if(m[1]==='مستند'){doc={title:v.replace(/\*\*/g,''),body:''};continue}lines.push({k:m[1],t:v})}else if(raw.trim()&&lines.length)lines[lines.length-1].t+=' '+raw.trim();else if(raw.trim())lines.push({k:'رد',t:raw.trim()})}
