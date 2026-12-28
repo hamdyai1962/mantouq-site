@@ -17,7 +17,7 @@ export const seats=()=>mem('seats')||{};
 export const setSeat=(id,x)=>{const S=seats();S[id]={...S[id],...x};mem('seats',S)};
 /** إعداد عضو كما يعمل الآن: حسابه وخدمته وإصداره وعمقه. */
 export function seat(m,hub){const s=seats()[m.id]||{},A=accounts(),ways=Object.keys(m.ways);
-  let a=A.find(x=>x.id===s.acct&&m.ways[x.via]);if(!a)for(const w of ways){a=A.find(x=>x.via===w);if(a)break}
+  let a=A.find(x=>x.id===s.acct&&m.ways[x.via]);if(!a)for(const w of ways){if(mem('owner')&&hub?.vias?.includes(w))break;a=A.find(x=>x.via===w);if(a)break}
   const via=a?.via||(hub?.vias?.find(v=>m.ways[v])),shared=!a&&!!via;if(!via)return{...m,at:'need'};
   const model=s.via===via&&s.model||resolve(m,via),paid=isPaid(via,model),on=s.on??!paid;
   return{...m,at:on?'on':'off',via,model,paid,effort:s.effort||'medium',acct:a?.id||null,shared,label:nameOf(via,model),base:shared?CFG.api+'/functions/v1/think':baseOf(via),key:shared?CFG.key:a.key,hub:shared?1:0,room:via==='groq'?5200:0}}
@@ -25,6 +25,10 @@ export function table(hub){let L=MEMBERS.map(m=>seat(m,hub));
   // مفتاح Google وحده يكفي لمجلس: تُكمل نماذجه الأخرى العدد
   const on=L.filter(x=>x.at==='on'),g=on.find(x=>x.id==='gemini'&&x.via==='google');if(on.length<3&&g)for(const[id,model]of[['g2','gemini-4-hydrogen'],['g3','gemma-4-31b-it']])if(on.length<3&&model!==g.model&&seats()[id]?.on!==false){const x={...g,id,model,label:nameOf('google',model),n:nameOf('google',model),fill:1};on.push(x);L.push(x)}
   return L}
+/** بديل من نماذج Google المجانية المتاحة فعلًا لعضو تعطل نموذجه. لا يتكرر نموذج في المجلس مرتين. */
+let LIVE=mem('live')||[],BUSY=[];
+export const lively=(base,key)=>fetch(base+'/models',{headers:{apikey:key},signal:AbortSignal.timeout?.(9000)}).then(r=>r.json()).then(j=>{if(Array.isArray(j.google)&&j.google.length){LIVE=j.google;BUSY=j.busy||[];mem('live',LIVE)}}).catch(()=>{});
+export const spare=taken=>{const own=(CAT.google||[]).map(x=>x.i),ok=x=>/^gem(?:ini|ma)-/.test(x)&&/flash|lite|helium|hydrogen|gemma/.test(x)&&!/image|tts|live|audio|embed|neon|carbon|pro|latest|native|exp\b/.test(x)&&!taken.has(x),v=x=>+(x.match(/-(\d+(?:\.\d+)?)/)?.[1]||9),L=[...new Set(['gemini-3.8-flash','gemini-helium','gemini-4-hydrogen',...[...(LIVE.length?LIVE:own)].sort((a,b)=>/gemma/.test(a)-/gemma/.test(b)||v(b)-v(a)||a.length-b.length)])].filter(ok);return L.find(x=>!BUSY.includes(x))||L[0]||null};
 export const active=hub=>table(hub).filter(x=>x.at==='on');
 
 /* ——— أسماء النماذج وإصداراتها كما تعلنها الخدمات اليوم ——— */

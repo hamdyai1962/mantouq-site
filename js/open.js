@@ -23,7 +23,7 @@ let hub=null;const THINK=CFG.api+'/functions/v1/think',hubOf=s=>s?.on?{name:'م�
 hub=hubOf(mem('hub'));
 // العودة من صفحة دخول OpenRouter
 export const back=/[?&]code=/.test(location.search)?C.signedIn().then(a=>{if(a){C.catalog('openrouter').catch(()=>{});setTimeout(()=>{dispatchEvent(new CustomEvent('note',{detail:'دخلت بحساب OpenRouter. اختار النماذج اللي تشتغل'}));sample.redraw?.()},400)}}).catch(()=>setTimeout(()=>dispatchEvent(new CustomEvent('note',{detail:'الدخول ما اكتملش. جرّب تاني'})),400)):null;
-export const asked=fetch(THINK,{headers:{apikey:CFG.key},signal:AbortSignal.timeout?.(7000)}).then(r=>r.json()).then(s=>{mem('hub',s);hub=hubOf(s);sample.claimed=!!s.claimed;sample.redraw?.();dispatchEvent(new Event('hub'))}).catch(()=>{});
+export const asked=fetch(THINK,{headers:{apikey:CFG.key},signal:AbortSignal.timeout?.(7000)}).then(r=>r.json()).then(s=>{mem('hub',s);hub=hubOf(s);if(hub?.vias?.includes('google'))C.lively(THINK,CFG.key);sample.claimed=!!s.claimed;sample.redraw?.();dispatchEvent(new Event('hub'))}).catch(()=>{});
 const strong=()=>own()||(C.seats().gemini?.on!==false?hub:null)||lead()||hub;
 /** مقدار التفكير لكل وكيل عند نماذج Gemini. */
 const EFFORT={research:'medium',reverse:'high',write:'high',review:'high',quick:'high',chat:'low',terms:'minimal',see:'medium'};
@@ -93,9 +93,11 @@ async function full(role,messages,o={}){
   return{text,truncated:r.fin==='length',model:r.model}}
 
 /** عضو في المجلس يتكلم. ينتظر دوره مرة واحدة قصيرة، وإن رفضت الخدمة درجة التفكير أعاد الطلب من دونها. */
-const speaker=max=>async(m,text,signal,kind)=>{const body=tune(m,kind==='vote'&&!max?'vote':'think',{messages:[{role:'user',content:text}]});let b=body;
-  for(let i=0;i<3;i++)try{return(await once(m,b,{signal})).text.replace(/\*\*|^#+ /gm,'').trim()}
-    catch(e){if(signal.aborted)return'';if(e.status===400&&(b.reasoning||b.reasoning_effort||b.thinking)){b={...b};delete b.reasoning;delete b.reasoning_effort;delete b.thinking;continue}if(e.code!=='rate_limited'||i)return'';const s=e.after||6;if(s>(max?40:9))return'';await wait(s*1000+300,signal).catch(()=>{});if(signal.aborted)return''}return''};
+const speaker=max=>{const taken=new Set;return async(m,text,signal,kind)=>{const make=()=>tune(m,kind==='vote'&&!max?'vote':'think',{messages:[{role:'user',content:text}]});let b=make(),waited=0;taken.add(m.model);
+  // نموذج Google المزحوم يحل محله نموذج مجاني آخر، ويظهر باسمه الحقيقي
+  const swap=()=>{if(m.via!=='google')return false;const x=C.spare(taken);if(!x)return false;taken.add(x);Object.assign(m,{model:x,label:C.nameOf('google',x),n:C.nameOf('google',x),fast:null});b=make();return true};
+  for(let i=0;i<5;i++)try{return(await once(m,b,{signal})).text.replace(/\*\*|^#+ /gm,'').trim()}
+    catch(e){if(signal.aborted)return'';if(e.status===400&&(b.reasoning||b.reasoning_effort||b.thinking)){b={...b};delete b.reasoning;delete b.reasoning_effort;delete b.thinking;continue}const s=e.after||6;if(e.code==='rate_limited'&&!waited&&s<=(max?40:4)){waited=1;await wait(s*1000+300,signal).catch(()=>{});if(signal.aborted)return'';continue}if((e.status>=500||e.status===429||e.status===404||e.code==='upstream_error')&&swap())continue;if(e.code!=='rate_limited'||waited||s>9)return'';waited=1;await wait(s*1000+300,signal).catch(()=>{});if(signal.aborted)return''}return''}};
 const within=(p,ms,x)=>Promise.race([p.catch(e=>{if(e.code==='cancelled')throw e;return x}),new Promise(r=>setTimeout(()=>r(x),ms))]);
 /* ——— الوكلاء ——— */
 const toolDefs=T=>T.map(t=>({type:'function',function:{name:t.name,description:t.description,parameters:t.inputSchema}}));
