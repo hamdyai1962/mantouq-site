@@ -208,3 +208,4 @@ store.init().then(async()=>{const s=store.pref('scope');if(s&&SCOPES[s])scope=s;
   engine.init().then(()=>{for(const x of[...updates].reverse())for(const y of Array.isArray(x.affects)?x.affects:[])if(/^\d+\/\d{4}$/.test(y?.law)&&['live','dead','future','maybe'].includes(y.s))engine.status[y.law]={s:y.s,t:String(y.t||''),n:String(y.n||'')}}).catch(()=>{});const seen=store.pref('seen')||'',n=updates.filter(x=>String(x.found||x.date)>seen).length,b=$('#newCount');b.hidden=!n;b.textContent=n;if(view==='pulse')P.pulse()});
 // إن صدرت نسخة جديدة والصفحة مفتوحة، يعود ما كتبته ولم ترسله.
 try{const hot=window.claude?.hot;hot?.snapshot?.(()=>({q:$('#q').value,q2:$('#q2').value}));hot?.ready?.(d=>{for(const k of['q','q2'])if(d?.[k]&&!$('#'+k).value)$('#'+k).value=d[k];sync()})}catch{}
+window.__omda=1;try{const q=sessionStorage.getItem('omda:q');if(q){sessionStorage.removeItem('omda:q');if(!$('#q').value){$('#q').value=q;sync()}}}catch{}

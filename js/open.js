@@ -208,3 +208,5 @@ const caps={sample:async()=>sample,db:async()=>{await vault.pull(5000).catch(()=
 window.claude={open:true,engine:sample,vault,use:async n=>caps[n]?caps[n]():null};
 // تثبيت الموقع على الشاشة الرئيسية للموبايل
 for(const[r,u]of[['manifest','app.webmanifest'],['icon','icon.svg']]){const l=document.createElement('link');l.rel=r;l.href=u;document.head.append(l)}
+// إن لم تكتمل الصفحة خلال 12 ثانية (نسخة قديمة مع جديدة أثناء التحديث) تُفتح مرة ثانية ويبقى ما كتبه المستخدم
+setTimeout(()=>{try{if(window.__omda||sessionStorage.getItem('omda:again'))return;sessionStorage.setItem('omda:again','1');const q=document.querySelector('#q')?.value;if(q)sessionStorage.setItem('omda:q',q);location.reload()}catch{}},12000);
