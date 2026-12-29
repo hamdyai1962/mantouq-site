@@ -2,9 +2,9 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>عمدة القانون</title>
-<meta name="description" content="عمدة القانون: مساعد ذكي للقانون المصري. كلّمه عادي، واسأله، وارفع أوراقك، وهو يجاوبك ويكتب لك المذكرات بأسانيدها.">
-<meta name="claude:search" content="عمدة القانون: مساعد محادثة ذكي متخصص في القانون المصري. يتكلم بشكل طبيعي، ويجيب من نصوص القوانين واللوائح وأحكام الدستورية العليا والنقض ومجلس الدولة، ويقرأ الملفات والصور، ويصوغ المذكرات بصيغة Word وPDF، ويدير القضايا والمواعيد. تصميم أخضر بزخارف الخيامية المصرية الملونة. Egyptian law AI assistant, legal research, court rulings search.">
+<title>حكيم القانون</title>
+<meta name="description" content="حكيم القانون: مساعد ذكي للقانون المصري. كلّمه عادي، واسأله، وارفع أوراقك، وهو يجاوبك ويكتب لك المذكرات بأسانيدها.">
+<meta name="claude:search" content="حكيم القانون: مساعد محادثة ذكي متخصص في القانون المصري. يتكلم بشكل طبيعي، ويجيب من نصوص القوانين واللوائح وأحكام الدستورية العليا والنقض ومجلس الدولة، ويقرأ الملفات والصور، ويصوغ المذكرات بصيغة Word وPDF، ويدير القضايا والمواعيد. تصميم أخضر بزخارف الخيامية المصرية الملونة. Egyptian law AI assistant, legal research, court rulings search.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#063B36">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,7 +28,7 @@
 <symbol id="file" viewBox="0 0 24 24"><path d="M7 3.500h7l4 4v13H7zM14 3.500v4h4M10 12h5M10 15.500h5"/></symbol><symbol id="pin" viewBox="0 0 24 24"><path d="m9 4 .5 6L6 13v1.500h12V13l-3.500-3L15 4zM12 14.500V20"/></symbol>
 </defs></svg>
 <nav class="rail" id="rail" aria-label="القائمة">
-  <div class="brand"><span class="face" data-face></span><b>عمدة القانون</b><button class="tool" data-do="rail" aria-label="إغلاق القائمة"><svg class="i"><use href="#x"/></svg></button></div>
+  <div class="brand"><span class="face" data-face></span><b>حكيم القانون</b><button class="tool" data-do="rail" aria-label="إغلاق القائمة"><svg class="i"><use href="#x"/></svg></button></div>
   <button class="fresh" data-go="home"><svg class="i"><use href="#plus"/></svg><span>محادثة جديدة</span></button>
   <button class="hunt" data-do="find"><svg class="i"><use href="#search"/></svg><span>دوّر في كل حاجة</span><kbd>Ctrl K</kbd></button>
   <div class="links">
@@ -45,18 +45,18 @@
   <div class="foot"><button class="row" data-go="prefs"><svg class="i"><use href="#gear"/></svg><span>الإعدادات</span></button><button class="tool" data-do="theme" aria-label="الوضع الليلي أو النهاري"><svg class="i"><use href="#moon"/></svg></button></div>
 </nav>
 <button class="scrim" data-do="rail" aria-label="إغلاق القائمة" tabindex="-1"></button>
-<header class="top"><button class="tool menu" data-do="rail" aria-label="القائمة" aria-expanded="false"><svg class="i"><use href="#bars"/></svg></button><button class="name" id="topName" data-do="title">عمدة القانون</button><button class="tool" data-go="home" aria-label="محادثة جديدة"><svg class="i"><use href="#plus"/></svg></button></header>
+<header class="top"><button class="tool menu" data-do="rail" aria-label="القائمة" aria-expanded="false"><svg class="i"><use href="#bars"/></svg></button><button class="name" id="topName" data-do="title">حكيم القانون</button><button class="tool" data-go="home" aria-label="محادثة جديدة"><svg class="i"><use href="#plus"/></svg></button></header>
 <main>
   <section class="home" id="home">
     <div class="sky" id="sky" aria-hidden="true"></div>
     <div class="ask">
       <div class="due" id="due" hidden></div>
-      <h1 id="hi">أهلًا، أنا العمدة</h1>
+      <h1 id="hi">أهلًا، أنا الحكيم</h1>
       <p class="sub1">كلّمني عادي. اسأل، احكي مشكلتك، أو ارفع ورقك.</p>
       <div class="tries" id="tries"></div>
       <form class="composer" data-form="home">
         <ul class="files" hidden></ul>
-        <textarea id="q" rows="1" aria-label="اكتب رسالتك" placeholder="اكتب للعمدة…"></textarea>
+        <textarea id="q" rows="1" aria-label="اكتب رسالتك" placeholder="اكتب للحكيم…"></textarea>
         <div class="tools">
           <button type="button" class="tool" data-do="attach" aria-label="إرفاق ملفات أو صور"><svg class="i"><use href="#clip"/></svg></button>
           <button type="button" class="tool" data-do="mic" aria-label="إملاء صوتي" hidden><svg class="i"><use href="#mic"/></svg></button>
@@ -70,7 +70,7 @@
   <section class="work" id="work" hidden>
     <div class="talk"><div class="bar"><label>القضية <select id="matterSel"></select></label></div><div id="turns" aria-live="polite"></div></div>
     <aside class="source" id="source" aria-label="السند"></aside>
-    <div class="dock"><form class="composer" data-form="dock"><ul class="files" hidden></ul><textarea id="q2" rows="1" aria-label="اكتب رسالتك" placeholder="اكتب للعمدة…"></textarea><div class="tools">
+    <div class="dock"><form class="composer" data-form="dock"><ul class="files" hidden></ul><textarea id="q2" rows="1" aria-label="اكتب رسالتك" placeholder="اكتب للحكيم…"></textarea><div class="tools">
       <button type="button" class="tool" data-do="attach" aria-label="إرفاق ملفات أو صور"><svg class="i"><use href="#clip"/></svg></button><button type="button" class="tool" data-do="mic" aria-label="إملاء صوتي" hidden><svg class="i"><use href="#mic"/></svg></button>
       <button type="button" class="tool" data-do="scope" aria-label="طريقة البحث"><svg class="i"><use href="#scope"/></svg><span class="t" data-scope></span></button><button class="send" disabled aria-label="إرسال"><svg class="i"><use href="#up"/></svg></button></div></form></div>
   </section>
@@ -81,7 +81,7 @@
   <section class="page" id="pulse" hidden></section>
   <section class="page" id="court" hidden></section>
   <section class="page" id="open" hidden></section>
-  <section class="page" id="prefs" hidden></section>
+  <section class="page" id="prefs" hidden></section><section class="page" id="bench" hidden></section><section class="page" id="learn" hidden></section><section class="page" id="cover" hidden></section>
 </main>
 <input type="file" id="picker" multiple hidden>
 <input type="file" id="camera" accept="image/*" capture="environment" hidden>

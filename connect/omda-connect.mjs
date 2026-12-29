@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// موصّل العمدة: يشغّل اشتراك ChatGPT بتاعك من داخل منصة «عمدة القانون» على نفس الكمبيوتر.
+// موصّل الحكيم: يشغّل اشتراك ChatGPT بتاعك من داخل منصة «حكيم القانون» على نفس الكمبيوتر.
 // يستعمل الدخول الرسمي Sign in with ChatGPT للبرامج مفتوحة المصدر التي تعمل على جهاز المستخدم:
 //   https://developers.openai.com/siwc/token-sharing-open-source
 // كلمة السر لا تمر من هنا أبدًا، والدخول يتم في صفحة OpenAI. بيانات الدخول تبقى في ملف على جهازك وحده.
 // التشغيل: node omda-connect.mjs        الرخصة: MIT
 import http from'node:http';import{randomBytes,createHash,randomUUID,createPublicKey,verify}from'node:crypto';import{readFile,writeFile,mkdir,rm}from'node:fs/promises';import{homedir}from'node:os';import{join}from'node:path';
 const AUTH=process.env.OMDA_AUTH||'https://auth.openai.com',API=process.env.OMDA_API||'https://api.openai.com/v1',PORT=+process.env.OMDA_PORT||8765,BACK=+process.env.OMDA_BACK||1455;
-const SITES=new Set((process.env.OMDA_SITES||'https://omdaqanoon.vercel.app').split(',')),SCOPE='openid profile email offline_access resource.invoke chatgpt.tokens.use.direct',NAME='Omda Qanoon Connect';
+const SITES=new Set((process.env.OMDA_SITES||'https://hakimalqanoon.vercel.app,https://omdaqanoon.vercel.app').split(',')),SCOPE='openid profile email offline_access resource.invoke chatgpt.tokens.use.direct',NAME='Hakim Alqanoon Connect';
 const DIR=process.env.OMDA_DIR||join(homedir(),'.omda'),FILE=join(DIR,'chatgpt.json'),b64=b=>Buffer.from(b).toString('base64url');
 let S={};try{S=JSON.parse(await readFile(FILE,'utf8'))}catch{}S.host=S.host||'urn:uuid:'+randomUUID();
 const keep=async()=>{await mkdir(DIR,{recursive:true,mode:0o700});await writeFile(FILE,JSON.stringify(S),{mode:0o600})};await keep();
@@ -21,8 +21,8 @@ async function start(fresh){const v=b64(randomBytes(48)),st=b64(randomBytes(24))
   door?.close();door=http.createServer(async(q,r)=>{const u=new URL(q.url,back);if(u.pathname!=='/auth/callback'){r.writeHead(404).end();return}const say=(t,c=200)=>r.writeHead(c,{'content-type':'text/html; charset=utf-8'}).end(`<!doctype html><html lang="ar" dir="rtl"><meta name="viewport" content="width=device-width"><body style="font:20px system-ui;padding:12vh 8vw;background:#063B36;color:#fff">${t}`);
     try{const g=k=>u.searchParams.get(k);if(!trip||g('state')!==trip.st)throw new Error('state');if(g('error'))throw new Error(g('error'));const id=g('client_id')||trip.client;if(!id||trip.client&&id!==trip.client)throw new Error('client');
       const j=await token({grant_type:'authorization_code',client_id:id,code:g('code'),code_verifier:trip.v,redirect_uri:trip.back,resource:API}),P=await identity(j.id_token,id,trip.n),sc=(j.scope||g('scope')||'').split(' ');
-      S={host:S.host,client:id,who:P.email||P.name||'ChatGPT',sub:P.sub,access:j.access_token,refresh:j.refresh_token,until:Date.now()+(j.expires_in||3600)*1000,plan:sc.includes('chatgpt.tokens.use.direct')};await keep();trip=null;say(S.plan?'تم الدخول. ارجع لصفحة العمدة.':'تم الدخول، لكن لازم توافق على «Use your ChatGPT plan» عشان المنصة تستعمل اشتراكك. جرّب تاني.')}
-    catch(e){say('الدخول ما اكتملش. ارجع لصفحة العمدة وجرّب تاني.',400)}setTimeout(()=>{door?.close();door=null},500)});
+      S={host:S.host,client:id,who:P.email||P.name||'ChatGPT',sub:P.sub,access:j.access_token,refresh:j.refresh_token,until:Date.now()+(j.expires_in||3600)*1000,plan:sc.includes('chatgpt.tokens.use.direct')};await keep();trip=null;say(S.plan?'تم الدخول. ارجع لصفحة الحكيم.':'تم الدخول، لكن لازم توافق على «Use your ChatGPT plan» عشان المنصة تستعمل اشتراكك. جرّب تاني.')}
+    catch(e){say('الدخول ما اكتملش. ارجع لصفحة الحكيم وجرّب تاني.',400)}setTimeout(()=>{door?.close();door=null},500)});
   await new Promise((ok,no)=>door.once('error',no).listen(BACK,'127.0.0.1',ok));
   return AUTH+'/api/accounts/authorize?'+form({client_id:first?'dynamic_agent_client':S.client,agent_name_hint:first?NAME:null,ext_agent_host_id:S.host,response_type:'code',redirect_uri:back,scope:SCOPE,resource:API,state:st,nonce:n,code_challenge_method:'S256',code_challenge:b64(createHash('sha256').update(v).digest())})}
 let turning=null;
@@ -45,4 +45,4 @@ http.createServer(async(q,r)=>{const o=q.headers.origin||'',good=SITES.has(o),H=
     if(p==='/login'&&post)return send(200,{url:await start(new URL(q.url,'http://x').searchParams.has('new'))});if(p==='/logout'&&post){S={host:S.host,client:S.client};await keep();return send(200,{ok:true})}
     if(p==='/v1/models'){const x=await fetch(API+'/models',{headers:{authorization:'Bearer '+await access()}}),j=await x.json();return send(x.status,{data:(j.data||j.models||[]).filter(m=>!m.visibility||m.visibility==='list').map(m=>({id:m.id||m.slug,created:m.created||0}))})}
     if(p==='/v1/chat/completions'&&post){let t='';for await(const c of q){t+=c;if(t.length>4e6)return send(413,{error:{message:'too large'}})}return await chat(JSON.parse(t),q,r,H)}send(404,{error:{message:'not found'}})}
-  catch(e){if(!r.headersSent)send(e.status||502,{error:{message:String(e.message||e)}});else r.end()}}).listen(PORT,'127.0.0.1',()=>console.log(`موصّل العمدة شغال. سيب الشاشة دي مفتوحة، وافتح ${[...SITES][0]} على نفس الكمبيوتر، ومن الإعدادات اختار ChatGPT.`)).on('error',e=>{console.error(e.code==='EADDRINUSE'?'الموصّل شغال بالفعل في شاشة تانية.':e.message);process.exit(1)});
+  catch(e){if(!r.headersSent)send(e.status||502,{error:{message:String(e.message||e)}});else r.end()}}).listen(PORT,'127.0.0.1',()=>console.log(`موصّل الحكيم شغال. سيب الشاشة دي مفتوحة، وافتح ${[...SITES][0]} على نفس الكمبيوتر، ومن الإعدادات اختار ChatGPT.`)).on('error',e=>{console.error(e.code==='EADDRINUSE'?'الموصّل شغال بالفعل في شاشة تانية.':e.message);process.exit(1)});

@@ -1,0 +1,19 @@
+// الاسم الجديد بعنوان جديد. بيانات المتصفح مربوطة بالعنوان، فتنتقل من القديم إلى الجديد مباشرة على الجهاز نفسه، بلا خادم.
+import{h,$}from'./ui.js';
+export const HOME='https://hakimalqanoon.vercel.app',OLD='https://omdaqanoon.vercel.app';
+const mine=()=>Object.keys(localStorage).filter(k=>k.startsWith('mantouq:')),has=()=>['conv','matters','files','memory','dates','accounts','owner','vault'].some(k=>{const v=localStorage.getItem('mantouq:'+k);return v&&!['{}','[]','null','""'].includes(v)});
+const dbs=async()=>{const o={};if(!indexedDB.databases)return o;for(const{name}of await indexedDB.databases())if(/^mantouq|^omda/.test(name||''))o[name]=await dump(name);return o};
+const open_=(n,up)=>new Promise((ok,no)=>{const r=indexedDB.open(n);r.onupgradeneeded=()=>up?.(r.result);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}),all=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function dump(n){const d=await open_(n),o={};for(const s of d.objectStoreNames){const t=d.transaction(s).objectStore(s);o[s]={kp:t.keyPath,k:await all(t.getAllKeys()),v:await all(t.getAll())}}d.close();return o}
+async function load(n,o){const d=await open_(n,d=>{for(const s in o)if(!d.objectStoreNames.contains(s))d.createObjectStore(s,o[s].kp?{keyPath:o[s].kp}:undefined)});for(const s in o)if(d.objectStoreNames.contains(s)){const t=d.transaction(s,'readwrite'),x=t.objectStore(s);o[s].v.forEach((v,i)=>o[s].kp?x.put(v):x.put(v,o[s].k[i]));await new Promise((ok,no)=>{t.oncomplete=ok;t.onerror=()=>no(t.error)})}d.close()}
+/** على العنوان القديم: من ليست له بيانات ينتقل فورًا، ومن له بيانات ينقلها بزر. */
+export function old(){if(location.origin!==OLD)return false;if(!has()){location.replace(HOME+'/'+location.search+location.hash);return true}
+  if($('#moved'))return false;const say=h('p',{},'المنصة بقى اسمها حكيم القانون، وليها عنوان جديد. بياناتك ومفاتيحك لسه على العنوان ده، وبتتنقل بضغطة من غير ما تخرج من جهازك.');
+  document.body.append(h('div',{id:'moved',class:'moved',role:'status'},say,h('div',{class:'next'},h('button',{class:'btn first',onclick:()=>{const w=window.open(HOME+'/#move','_blank');if(!w){say.textContent='المتصفح منع فتح الصفحة. اسمح بالنوافذ لهذا الموقع وجرّب تاني.';return}
+    addEventListener('message',async e=>{if(e.origin!==HOME||e.source!==w)return;if(e.data?.t==='ready'){const ls=Object.fromEntries(mine().map(k=>[k,localStorage.getItem(k)]));w.postMessage({t:'data',ls,db:await dbs().catch(()=>({}))},HOME)}
+      if(e.data?.t==='done')say.textContent='اتنقلت كل بياناتك. كمّل على العنوان الجديد: '+HOME.slice(8)})}},'انقل بياناتي وافتح الجديد'),h('button',{class:'btn',onclick:()=>$('#moved').remove()},'مش دلوقتي'))));return false}
+/** على العنوان الجديد: يستقبل من العنوان القديم وحده. ما هو موجود هنا لا يُستبدل. */
+export function receive(toast){const from=window.opener;history.replaceState(null,'','#home');if(!from||location.origin!==HOME)return;let n=0;const ask=setInterval(()=>{from.postMessage({t:'ready'},OLD);if(++n>40)clearInterval(ask)},300);toast('بنقل بياناتك…');
+  addEventListener('message',async e=>{if(e.origin!==OLD||e.source!==from||e.data?.t!=='data')return;clearInterval(ask);for(const[k,v]of Object.entries(e.data.ls||{}))if(/^mantouq:/.test(k)&&typeof v==='string'){const now=localStorage.getItem(k);if(!now||['{}','[]','null','""'].includes(now)||/:(hub|live|spent|cat:.*)$/.test(k)){localStorage.setItem(k,v);continue}
+      try{const a=JSON.parse(now),b=JSON.parse(v);if(Array.isArray(a)&&Array.isArray(b))localStorage.setItem(k,JSON.stringify([...a,...b.filter(x=>!a.some(y=>JSON.stringify(y)===JSON.stringify(x)))]));else if(a&&b&&typeof a==='object')localStorage.setItem(k,JSON.stringify({...b,...a}))}catch{}}
+    for(const[k,o]of Object.entries(e.data.db||{}))await load(k,o).catch(()=>{});from.postMessage({t:'done'},OLD);sessionStorage.setItem('moved','1');location.reload()})}

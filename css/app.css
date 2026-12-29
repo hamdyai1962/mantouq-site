@@ -1,4 +1,4 @@
-/* عمدة القانون. اللغة البصرية من الخيامية: قماش أخضر عميق، وقطع ملوّنة، وغرزة ظاهرة تربط الكلام بسنده.
+/* حكيم القانون. اللغة البصرية من الخيامية: قماش أخضر عميق، وقطع ملوّنة، وغرزة ظاهرة تربط الكلام بسنده.
    الألوان: الأخضر للبيت، والزعفراني للسند والفعل، والرماني للخصم والخطر. */
 :root{color-scheme:light;
   --night:#063B36;--night2:#0A4C45;--night3:#115F56;--saf:#FFB020;--pom:#E4344A;--sky:#9BE7DA;--teal:#19A08F;--rose:#FF93A3;--amber:#FFD27A;
@@ -147,3 +147,4 @@ dialog{border:0;border-radius:26px;background:var(--sheet);color:var(--ink);padd
 .keyform .say{margin:0;font-size:1rem;line-height:1.8;overflow-wrap:anywhere}.keyform .say:empty{display:none}.keyform .btn:disabled{opacity:.7;cursor:progress}
 .paste{border:2px solid var(--primary);border-radius:18px;padding:16px;margin:14px 0}.paste h3{margin:0 0 6px;font-size:1.1rem}.paste .src{margin:0 0 10px}
 .files li.wait{flex-basis:100%;background:none;color:var(--ink);font-weight:500;padding:2px 4px}.night .files li.wait,.home .files li.wait{color:inherit}.files li.busy::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:rd 1s linear infinite;flex:none}@keyframes rd{to{transform:rotate(1turn)}}.send.wait{opacity:.6}@media (prefers-reduced-motion:reduce){.files li.busy::before{animation:none}}
+.doors{margin:14px 0}.doors .mates li{flex-wrap:wrap}.doors .way{flex-basis:100%;padding:10px 0 4px}.doors li#paste{border:2px solid var(--primary);border-radius:18px;padding:12px;margin:8px 0}.doors li>span{flex:1;min-width:0}.doors li.on small{color:var(--ok)}.keyform .clip{width:100%;margin-top:8px}.moved{position:fixed;inset:auto 12px 12px;z-index:60;background:var(--sheet);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:14px 16px;box-shadow:0 12px 40px #0004;max-width:560px;margin-inline:auto}.moved p{margin:0 0 10px}

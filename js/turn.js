@@ -1,5 +1,5 @@
 // رسم الرد: كلام متصل أولًا، والسند تحته لمن يريد أن يراجع. لا قوائم مواد إلا إن طلبها.
-import{$,$$,h,fill,add,icon,link,clip,prose,toast,copy,voice,dialog}from'./ui.js';
+import{sharing}from'./share.js';import{$,$$,h,fill,add,icon,link,clip,prose,toast,copy,voice,dialog}from'./ui.js';
 import{place}from'./engine.js';
 import{tokens}from'./ar.js';
 import{rose,mood}from'./rose.js';
@@ -42,7 +42,7 @@ export function drawTurn(t,X){
     const B=G('بند');if(B.length)rest.append(h('div',{class:'risks'},B.map(l=>{const[a,b,c,d]=l.t.split(/\s*\|\|\s*/),k=/عال/.test(d||'')?'hi':/منخفض/.test(d||'')?'lo':'mid';return h('section',{class:'risk '+k},h('h3',{},a,h('em',{},k==='hi'?'خطر عالٍ':k==='lo'?'خطر بسيط':'خطر متوسط')),h('p',{},b||'',' ',l.ids.map(cite)),c?h('p',{class:'alt'},h('b',{},'اكتبها كده: '),c,' ',h('button',{class:'cite',onclick:()=>copy(c)},'انسخ')):null,warn({...l,k:''}))})));
     if(el.done&&B.some(l=>l.t.split('||')[2]?.trim()))rest.append(h('div',{class:'next'},h('button',{class:'btn first',onclick:()=>X.track(t,B)},icon('file'),'نزّل العقد بالتعديلات متتبَّعة')));
     if(t.doc){const d=h('div',{class:'doc',contenteditable:el.done?'true':'false',spellcheck:'false','aria-label':'نص المستند، قابل للتعديل'});d.append(h('h3',{},t.doc.title),t.doc.body);d.addEventListener('blur',()=>{const x=d.innerText.split('\n');t.doc.title=x.shift().trim()||t.doc.title;t.doc.body=x.join('\n').trim();X.keep()});rest.append(h('div',{class:'paperwrap'},d));
-      if(el.done)add(rest,t.doc.bad?.length?h('p',{class:'warn'},`قبل ما تقدّمه، راجع الإحالات دي لأني مالقيتش نصها: ${t.doc.bad.join('، ')}`):null,t.doc.cites?.length?h('p',{class:'cites'},'أسانيد المستند: ',t.doc.cites.map(cite)):null,h('div',{class:'next'},files(t.doc.title,()=>t.doc.body,1)),h('div',{class:'chips'},[['اختصره',''],['قوّي الحجة',''],['خفف لهجته',''],['هاجمه كأنك الخصم','attack']].map(([x,m])=>h('button',{onclick:()=>X.ask(m?`هاجم المستند ده كما يفعل محامي الخصم: ${t.doc.title}`:`${x}، واكتب المستند كاملًا بعد التعديل.`,m?{mode:'attack'}:{force:1})},x))))}
+      if(el.done)add(rest,t.doc.bad?.length?h('p',{class:'warn'},`قبل ما تقدّمه، راجع الإحالات دي لأني مالقيتش نصها: ${t.doc.bad.join('، ')}`):null,t.doc.cites?.length?h('p',{class:'cites'},'أسانيد المستند: ',t.doc.cites.map(cite)):null,h('div',{class:'next'},files(t.doc.title,()=>t.doc.body,1),sharing()?h('button',{class:'btn',onclick:async()=>(await import('./share.js')).shareDialog(X,{kind:'doc',title:t.doc.title,text:t.doc.body,files:t.files})},'شارك برابط'):null),h('div',{class:'chips'},[['اختصره',''],['قوّي الحجة',''],['خفف لهجته',''],['هاجمه كأنك الخصم','attack']].map(([x,m])=>h('button',{onclick:()=>X.ask(m?`هاجم المستند ده كما يفعل محامي الخصم: ${t.doc.title}`:`${x}، واكتب المستند كاملًا بعد التعديل.`,m?{mode:'attack'}:{force:1})},x))))}
     if(!el.done)return;
     const Ve=verdict();if(Ve)rest.append(Ve);
     const N=G('فجوة');if(N.length)rest.append(h('div',{class:'gaps'},h('p',{},N.length>1?'عشان أجزم محتاج أعرف:':'عشان أجزم محتاج أعرف حاجة واحدة:'),h('ul',{class:'dash'},N.map(l=>h('li',{},l.t,' ',(l.ids||[]).map(cite),warn(l))))));

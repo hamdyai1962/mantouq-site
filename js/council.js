@@ -9,6 +9,7 @@ export const accounts=()=>mem('accounts')||[];
 export const baseOf=v=>VIA[v].relay?'/api/relay/'+v:VIA[v].base;
 export function addAccount(via,key,label){const L=accounts(),old=L.find(a=>a.via===via&&a.key===key);if(old)return old;const n=L.filter(a=>a.via===via).length,a={id:uid(),via,key,label:label||VIA[via].n+(n?` ${n+1}`:'')};mem('accounts',[...L,a]);return a}
 export function dropAccount(id){const a=accounts().find(x=>x.id===id);if(a?.via==='plan')fetch(VIA.plan.local+'/logout',{method:'POST'}).catch(()=>{});mem('accounts',accounts().filter(a=>a.id!==id));const S=seats();for(const k in S)if(S[k].acct===id){delete S[k].acct;delete S[k].via;delete S[k].model}mem('seats',S)}
+export const nameAccount=(id,label)=>mem('accounts',accounts().map(a=>a.id===id?{...a,label}:a));
 /** الخدمة من شكل المفتاح. null إن كان الشكل مشتركًا بين أكثر من خدمة. */
 export const guess=k=>Object.keys(VIA).find(v=>VIA[v].pre?.test(k))||null;
 

@@ -1,6 +1,8 @@
 // كل ما يتغير بين نسخة وأخرى في مكان واحد. لا أسرار هنا: المفتاح منشور بطبيعته ولا يملك إلا القراءة والمزامنة المشفرة.
 export const CFG={
-  name:'عمدة القانون',
+  name:'حكيم القانون',
+  // يصير true بعد تطبيق supabase/migrations/20261229_share_invites.sql ونشر خادم think الجديد معًا
+  share:false,
   api:'https://oygngvytknpcysuqihzv.supabase.co',
   key:'sb_publishable_DtyhSHkCOubWbUXzK4fwVw_G9UtUkWu',
   // نماذج مفتوحة المصدر بلا حساب، للتجربة فقط: الحد الفعلي طلب واحد في السنة لكل نموذج من كل عنوان إنترنت (قيس في 28 ديسمبر 2026)

@@ -1,6 +1,6 @@
 // النسخة المستقلة: تعطي الصفحة ما كانت تأخذه من Claude (نموذج، حفظ، تنزيل، إملاء) من نماذج وأدوات مفتوحة المصدر.
 // تُحمَّل خارج claude.ai فقط. الواجهة نفسها لا تعرف الفرق: كلاهما window.claude.use(اسم).
-import{CFG,MODELS,TEAM,FREE,VIA,MEMBERS}from'./config.js';
+import{passHeaders}from'./share.js';import{CFG,MODELS,TEAM,FREE,VIA,MEMBERS}from'./config.js';
 import*as C from'./council.js';
 import{idb,vault}from'./vault.js';
 const wait=(ms,s)=>new Promise((r,j)=>{const t=setTimeout(r,ms);s?.addEventListener('abort',()=>{clearTimeout(t);j(err('cancelled'))},{once:true})});
@@ -55,7 +55,7 @@ async function once(m,body,{signal,onText}={}){
     const url=mine?m.base.replace(/\/$/,'')+'/chat/completions':(road==='direct'?CFG.ai:CFG.proxy)+'/chat/completions';
     if(!mine)(used[m]=used[m]||[]).push(Date.now());
     const ctl=new AbortController,stop=()=>ctl.abort();signal?.addEventListener('abort',stop,{once:true});const slow=setTimeout(stop,mine?290000:120000);
-    try{return[await fetch(url,{method:'POST',signal:ctl.signal,headers:{'content-type':'application/json',...(cfg?.key?{authorization:'Bearer '+cfg.key}:{})},body:JSON.stringify({model:id,stream:true,...(mine&&(google(cfg)||cfg.via)?{}:{temperature:.2}),...(cfg?.hub&&cfg.via?{via:cfg.via}:{}),max_tokens:4000,...body,...extra})}),()=>{clearTimeout(slow);signal?.removeEventListener('abort',stop)}]}
+    try{return[await fetch(url,{method:'POST',signal:ctl.signal,headers:{'content-type':'application/json',...(cfg?.key?{authorization:'Bearer '+cfg.key}:{}),...(cfg?.hub?passHeaders():{})},body:JSON.stringify({model:id,stream:true,...(mine&&(google(cfg)||cfg.via)?{}:{temperature:.2}),...(cfg?.hub&&cfg.via?{via:cfg.via}:{}),max_tokens:4000,...body,...extra})}),()=>{clearTimeout(slow);signal?.removeEventListener('abort',stop)}]}
     catch(e){clearTimeout(slow);if(signal?.aborted)throw err('cancelled');throw e}};
   const soft=mine||plain[m]||body.reasoning_effort?{}:{reasoning_effort:'low'};
   let r,done;
@@ -64,7 +64,7 @@ async function once(m,body,{signal,onText}={}){
   if((r.status===400||r.status===422)&&soft.reasoning_effort){done();plain[m]=1;mem('plain',plain);[r,done]=await send({})}
   const named=mine&&m.via==='google'?id:'';if(named&&(r.ok||r.status===429))C.quota(named,r.ok);
   if(!r.ok){done();const t=await r.text().catch(()=>'');if(!mine){const s=+r.headers.get('retry-after')||0;rest[m]=Date.now()+(r.status===429?(s||35)*1000:r.status>=500?120000:r.status===404?36e5:0);if(s>3600)mem('rest',Object.fromEntries(Object.entries(rest).filter(([,t])=>t>Date.now()+36e5)))}
-    throw Object.assign(err(r.status===429?/daily|platform limit/.test(t)?'day_limit':'rate_limited':r.status===413||/too long/i.test(t)&&mine?'prompt_too_large':r.status===401||r.status===403||/api key/i.test(t)?'bad_key':'upstream_error',clip(t,300)),{status:r.status,after:+r.headers.get('retry-after')||0})}
+    throw Object.assign(err(/guests off/.test(t)?'guests_off':r.status===429?/daily|platform limit/.test(t)?'day_limit':'rate_limited':r.status===413||/too long/i.test(t)&&mine?'prompt_too_large':r.status===401||r.status===403||/api key/i.test(t)?'bad_key':'upstream_error',clip(t,300)),{status:r.status,after:+r.headers.get('retry-after')||0})}
   const rd=r.body.getReader(),dec=new TextDecoder;let buf='',text='',fin=null,seen='';const calls=[];
   const eat=j=>{if(j.model)seen=String(j.model).replace(/^models\//,'');const c=j.choices?.[0];if(!c)return;const d=c.delta||c.message||{};if(d.content){text+=d.content;const v=bare(text);if(v)onText?.({text:v,delta:d.content})}
     for(const[i,t]of(d.tool_calls||[]).entries()){const k=t.index??i,x=calls[k]=calls[k]||{name:'',args:''};if(t.id)x.id=t.id;if(t.extra_content)x.extra=t.extra_content;if(t.function?.name)x.name=t.function.name;if(t.function?.arguments)x.args+=typeof t.function.arguments==='string'?t.function.arguments:JSON.stringify(t.function.arguments)}if(c.finish_reason)fin=c.finish_reason};
@@ -77,14 +77,14 @@ async function run(role,body,o={}){
   const skip=new Set(o.other?Object.keys(MODELS).filter(k=>MODELS[k].n===o.other):[]),c=strong(),mine=c&&!(o.other&&c.eye)&&(role!=='see'||c.eye)?c:null;let last,own1;
   // كاتب الرد: لا ينتظر نموذجًا معلقًا، بل يتسلم الكتابة غيره
   if(role==='write'&&mine&&google(mine)&&!o.short){const pick1=mine.hub?null:mine.model,F=[...(pick1?[{c:mine,model:pick1}]:[]),...field(PENS).filter(x=>x.model!==pick1),...C.active(hub).filter(m=>m.via!=='google').map(m=>({c:m,model:m.model}))];if(F.length>1)try{return await race(F,body,o.signal,{role,gap:14000,cap:110000,onText:o.onText||(()=>{})})}
-    catch(e){if(['cancelled','prompt_too_large','day_limit'].includes(e.code))throw e;throw Object.assign(err(e.code==='bad_key'?'bad_key':'strong_busy',e.text),{status:e.status})}}
+    catch(e){if(['cancelled','prompt_too_large','day_limit','guests_off'].includes(e.code))throw e;throw Object.assign(err(e.code==='bad_key'?'bad_key':'strong_busy',e.text),{status:e.status})}}
   // نموذج قوي: يحاول به، ثم ببدائله عند الخدمة نفسها إن بلغ حده أو تعطل
   if(mine){const b=tune(mine,role,body),alts=[b._model,...(google(mine)&&!mine.hub?FREE.alt.filter(x=>x!==(b._model||mine.model)):[undefined])];
     for(const[i,alt]of alts.entries())for(let k=0;k<2;k++){try{const r=await once(mine,alt?{...b,_model:alt,...(b.reasoning_effort==='minimal'&&alt!=='gemini-helium'?{reasoning_effort:'low'}:{})}:b,o);if(r.text||r.calls.length)return r;own1=err('empty_completion')}
-      catch(e){if(e.code==='cancelled'||e.code==='prompt_too_large')throw e;own1=e;if(['bad_key','day_limit'].includes(e.code)||e.status===400)break;if(e.code==='rate_limited'&&!k){const s=Math.min(40,Math.max(8,e.after||20));o.step?.('أنتظر دوري عند الخدمة',s+' ثانية');await wait(s*1000,o.signal);continue}}
+      catch(e){if(e.code==='cancelled'||e.code==='prompt_too_large')throw e;own1=e;if(['bad_key','day_limit','guests_off'].includes(e.code)||e.status===400)break;if(e.code==='rate_limited'&&!k){const s=Math.min(40,Math.max(8,e.after||20));o.step?.('أنتظر دوري عند الخدمة',s+' ثانية');await wait(s*1000,o.signal);continue}}
       break}
     // لا يُستبدل النموذج القوي بنموذج صغير في الرأي القانوني: خطأ صريح أصدق من رأي ضعيف
-    if(own1&&!o.short&&role!=='see')throw own1.code==='day_limit'?own1:Object.assign(err(own1.code==='bad_key'?'bad_key':'strong_busy',own1.text),{status:own1.status})}
+    if(own1&&!o.short&&role!=='see')throw ['day_limit','guests_off'].includes(own1.code)?own1:Object.assign(err(own1.code==='bad_key'?'bad_key':'strong_busy',own1.text),{status:own1.status})}
   for(let i=0;i<9;i++){let m;try{m=await pick(role,{...o,skip})}catch(e){if(e.code==='cancelled')throw e;throw own1||(last&&last.code!=='rate_limited'&&skip.size>=TEAM[role].length?last:err('need_engine'))}
     try{const r=await once(m,body,o);if(r.text||r.calls.length)return r;last=err('empty_completion');if(o.short&&body.reasoning_effort!=='none'){body={...body,reasoning_effort:'none'};continue}}
     catch(e){if(e.code==='cancelled')throw e;last=e;if(e.code==='prompt_too_large')throw e;if(e.code==='rate_limited'&&o.short&&i<2)continue}
