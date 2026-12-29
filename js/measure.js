@@ -1,6 +1,8 @@
 // القياس المنشور: نفس مقياس eval/run.mjs يعمل داخل المتصفح على data/eval.json، وصفحته ومراجعة المالك لها.
 import{refKey}from'./engine.js';
 import{h,fill,add}from'./ui.js';
+import{qualitySection,ocrSection}from'./quality.js';
+import{proposalsSection}from'./proposals.js';
 
 export const keyOf=x=>refKey(x.d)+':'+((x.u?.l.match(/مادة (\d+(?: مكرر(?: (?:ثانيا|ثالثا|رابعا|[أ-ي])(?= |$))?)?)/)||[])[1]||'');
 export const label=r=>{const[l,a]=r.split(':'),[n,y]=l.split('/');return`مادة ${a} من ${l==='0/2014'?'الدستور':l==='131/1948'?'القانون المدني':`القانون ${n} لسنة ${y}`}`};
@@ -44,7 +46,8 @@ export function measurePage(X){
   const load=async()=>{await brain.e.init();data=await brain.e.get('eval.json');counts();
     fill(rev,data.sets.map(s=>{const inner=h('div',{}),d=h('details',{},h('summary',{},`${s.name} (${s.q.length})`),inner);d.addEventListener('toggle',()=>{if(d.open&&!inner.firstChild)add(inner,s.q.map(question))});return d}))};
   const go=h('button',{class:'btn first',type:'button',onclick:async()=>{if(ctl)return ctl.abort();ctl=new AbortController;go.textContent='وقّف';fill(out);status.textContent='بجهّز…';
-    try{res=await measure(brain,{signal:ctl.signal,onStep:s=>status.textContent=`سؤال ${s.done} من ${s.n} (${s.name})`});show();counts();status.textContent=`خلص في ${Math.round(res.ms/1000)} ثانية.`}
+    try{res=await measure(brain,{signal:ctl.signal,onStep:s=>status.textContent=`سؤال ${s.done} من ${s.n} (${s.name})`});
+      B.misses=res.sets.flatMap(s=>s.misses.filter(m=>!m.read).map(m=>({q:m.q,want:m.want,set:s.name})));keep(store);props.refresh();show();counts();status.textContent=`خلص في ${Math.round(res.ms/1000)} ثانية.`}
     catch(e){status.textContent=e.name==='AbortError'?'وقّفت القياس.':'القياس ماكملش: '+e.message}
     ctl=null;go.textContent='شغّل القياس قدامك'}},'شغّل القياس قدامك');
   function show(){const row=s=>[s.name,s.n,`${s.read} من ${s.n}`,`${s.top2} من ${s.n}`,s.mrr.toFixed(2)],miss=res.sets.flatMap(s=>s.misses.map(m=>({...m,set:s.name})));
@@ -52,9 +55,11 @@ export function measurePage(X){
       B.rules.length?h('p',{class:'src'},`النتيجة دي فيها ${B.rules.length} تعديل إنت اعتمدته على الجهاز ده.`):null,
       h('div',{class:'next'},h('button',{class:'btn',type:'button',onclick:()=>save(`hakeem-measure-${new Date().toISOString().slice(0,10)}.json`,{...res,at:new Date().toISOString(),rules:B.rules.map(r=>r.line),review:B.rev})},'نزّل النتيجة')),
       h('details',{},h('summary',{},`الأسئلة اللي وقع فيها (${miss.length})`),miss.map(m=>h('div',{class:'tile'},h('b',{},m.q),h('p',{class:'src'},`${m.set}. ${m.read?'وصلت بس مش من أول نصين':'ما وصلتش خالص'}`),h('div',{},'المطلوب: ',m.want.map(art)),h('div',{},'اللي طلع: ',m.got.map(art))))))}
+  // أقسام الجودة والقراءة والاقتراحات
+  const props=proposalsSection(X),qual=qualitySection(X,props.refresh),ocr=ocrSection(X,props.refresh);
   load().catch(()=>status.textContent='أسئلة القياس ما اتحملتش. حدّث الصفحة.');
   return h('div',{},h('header',{},h('h1',{},'قياس الحكيم'),h('p',{},'اختبار تشغّله بنفسك على جهازك وتشوف النتيجة.')),
     h('p',{},'بنقيس حاجة واحدة: لما تسأل بكلامك، هل «حكيم القانون» بيوصل للمادة اللي تحكم المسألة؟'),
-    h('p',{class:'warn soft'},'القياس ده مش بيقيس جودة الرد المكتوب ولا صحته، ولا إن القانون لسه ساري.'),
+    h('p',{class:'warn soft'},'القياس الأول ده مش بيقيس جودة الرد المكتوب ولا صحته، ولا إن القانون لسه ساري. الرد المكتوب ليه قسم لوحده تحت.'),
     h('p',{},'أول تجربة على أسئلة جديدة تمامًا، قبل أي إصلاح: 22 من 30، وبعدها 20 من 30. الأرقام الأعلى اللي هتظهر هنا جت بعد ما صلّحنا الأخطاء على نفس الأسئلة، فمش معناها إنه هيجيب كده في سؤال جديد.'),
-    h('div',{class:'next'},go),status,out,h('h2',{},'مراجعة المحامي'),h('p',{class:'src'},'علّم على المادة المطلوبة لكل سؤال: صح ولا غلط. العلامات بتفضل على جهازك.'),count,rev)}
+    h('div',{class:'next'},go),status,out,qual,ocr,props,h('h2',{},'مراجعة المحامي'),h('p',{class:'src'},'علّم على المادة المطلوبة لكل سؤال: صح ولا غلط. العلامات بتفضل على جهازك.'),count,rev)}

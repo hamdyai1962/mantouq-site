@@ -24,6 +24,7 @@ export const vault={
   code(){try{return localStorage.getItem(K)||''}catch{return''}},
   fresh(){const L=[];while(L.length<25){for(const b of crypto.getRandomValues(new Uint8Array(40)))if(b<240&&L.length<25)L.push(A[b%30])}return L.join('').match(/.{5}/g).join('-')},
   valid:c=>norm(c).length===25,
+  async has(code){return!!(await rpc('vault_get',{p_id:(await keys(code)).id}))[0]},
   async start(code){localStorage.setItem(K,norm(code).match(/.{5}/g).join('-'));KEY=null;ver=0;await this.sync()},
   stop(){try{localStorage.removeItem(K)}catch{}KEY=null;ver=0;this.set('off')},
   set(s){this.state=s;this.on?.(s)},

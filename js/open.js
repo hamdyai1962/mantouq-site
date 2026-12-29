@@ -53,7 +53,8 @@ async function once(m,body,{signal,onText}={}){
   const mine=typeof m==='object',cfg=mine?m:null,id=mine?body._model||m.model:MODELS[m].id;if(mine){body={...body};delete body._model}
   const send=async(extra)=>{
     const url=mine?m.base.replace(/\/$/,'')+'/chat/completions':(road==='direct'?CFG.ai:CFG.proxy)+'/chat/completions';
-    if(!mine)(used[m]=used[m]||[]).push(Date.now());
+      if(mine&&m.via&&!m.hub&&C.isPaid(m.via,id)&&C.full())throw err('cap');
+  if(!mine)(used[m]=used[m]||[]).push(Date.now());
     const ctl=new AbortController,stop=()=>ctl.abort();signal?.addEventListener('abort',stop,{once:true});const slow=setTimeout(stop,mine?290000:120000);
     try{return[await fetch(url,{method:'POST',signal:ctl.signal,headers:{'content-type':'application/json',...(cfg?.key?{authorization:'Bearer '+cfg.key}:{}),...(cfg?.hub?passHeaders():{})},body:JSON.stringify({model:id,stream:true,...(mine&&(google(cfg)||cfg.via)?{}:{temperature:.2}),...(cfg?.hub&&cfg.via?{via:cfg.via}:{}),max_tokens:4000,...body,...extra})}),()=>{clearTimeout(slow);signal?.removeEventListener('abort',stop)}]}
     catch(e){clearTimeout(slow);if(signal?.aborted)throw err('cancelled');throw e}};
@@ -66,10 +67,11 @@ async function once(m,body,{signal,onText}={}){
   if(!r.ok){done();const t=await r.text().catch(()=>'');if(!mine){const s=+r.headers.get('retry-after')||0;rest[m]=Date.now()+(r.status===429?(s||35)*1000:r.status>=500?120000:r.status===404?36e5:0);if(s>3600)mem('rest',Object.fromEntries(Object.entries(rest).filter(([,t])=>t>Date.now()+36e5)))}
     throw Object.assign(err(/guests off/.test(t)?'guests_off':r.status===429?/daily|platform limit/.test(t)?'day_limit':'rate_limited':r.status===413||/too long/i.test(t)&&mine?'prompt_too_large':r.status===401||r.status===403||/api key/i.test(t)?'bad_key':'upstream_error',clip(t,300)),{status:r.status,after:+r.headers.get('retry-after')||0})}
   const rd=r.body.getReader(),dec=new TextDecoder;let buf='',text='',fin=null,seen='';const calls=[];
-  const eat=j=>{if(j.model)seen=String(j.model).replace(/^models\//,'');const c=j.choices?.[0];if(!c)return;const d=c.delta||c.message||{};if(d.content){text+=d.content;const v=bare(text);if(v)onText?.({text:v,delta:d.content})}
+  let use=null;const eat=j=>{if(j.usage)use=j.usage;if(j.model)seen=String(j.model).replace(/^models\//,'');const c=j.choices?.[0];if(!c)return;const d=c.delta||c.message||{};if(d.content){text+=d.content;const v=bare(text);if(v)onText?.({text:v,delta:d.content})}
     for(const[i,t]of(d.tool_calls||[]).entries()){const k=t.index??i,x=calls[k]=calls[k]||{name:'',args:''};if(t.id)x.id=t.id;if(t.extra_content)x.extra=t.extra_content;if(t.function?.name)x.name=t.function.name;if(t.function?.arguments)x.args+=typeof t.function.arguments==='string'?t.function.arguments:JSON.stringify(t.function.arguments)}if(c.finish_reason)fin=c.finish_reason};
   try{for(;;){const{done:end,value}=await rd.read();if(value)buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const l=buf.slice(0,i).trim();buf=buf.slice(i+1);if(l.startsWith('data:')){const s=l.slice(5).trim();if(s&&s!=='[DONE]'){let j;try{j=JSON.parse(s)}catch{continue}if(j.error)throw err('upstream_error',j.error.message);eat(j)}}}if(end)break}if(buf.trim().startsWith('{'))try{eat(JSON.parse(buf))}catch{}}
   catch(e){if(signal?.aborted)throw err('cancelled',bare(text));if(e.code)throw e;if(!text)throw err('upstream_error',null,e);fin='length'}finally{done()}
+  if(mine&&m.via&&!m.hub)C.spend(m.via,id,use?.prompt_tokens??Math.round(JSON.stringify(body.messages||'').length/2.6),use?.completion_tokens??Math.round(text.length/2.6)*2);
   return{text:bare(text),calls:calls.filter(c=>c?.name),fin,model:mine?(m.via?m.n:m.hub&&seen?FREE.models[seen]?.n||C.nameOf('google',seen):FREE.models[id]?.n||m.label||id):MODELS[m].n};
 }
 /** يجرب نماذج الوكيل بالترتيب حتى ينجح واحد. */
@@ -127,7 +129,14 @@ const evidence=(got,cap=52000)=>{const M=new Map;const walk=x=>{if(Array.isArray
 const DIG='أنت الآن «الباحث». لا تكتب الإجابة. استدعِ الأدوات لتجمع كل نص يلزم للسؤال: المادة نفسها كاملة، وما عدّلها أو ألغاها، وأقرب الأحكام التي طبقتها. وإن كان السؤال عن دعوى أو طعن فاقرأ المادة التي تحدد المحكمة المختصة (في مجلس الدولة: المواد 10 و13 و14 و15 من القانون 47/1972). اطلب عدة أدوات معًا. حين تكتفي اكتب كلمة: كفى.',
   FLIP='أنت الآن «الباحث العكسي». افترض أن الرأي المتوقع خطأ، وابحث بالأدوات عما يهدمه: نص خاص يقيّد العام، استثناء، تعديل أو إلغاء لاحق، حكم مخالف، ميعاد سقوط، أو عدم اختصاص.\nما وُجد حتى الآن:\n',
   FORM='اكتب الإجابة الآن بالصيغة المحددة في أول الرسالة وحدها، سطرًا سطرًا، دون أي مقدمة. كل سطر «سند» ينتهي برمز نص من النصوص المعروضة عليك مثل [u123]، ولا تستعمل رمزًا لم يُعرض عليك.';
-const toWrite=(msgs,ev,talk)=>[...msgs.slice(0,-1),{role:'user',content:msgs.at(-1).content+(ev?'\n\nنصوص إضافية جمعها الباحث من القاعدة:\n'+ev:'')+talk+'\n\n'+FORM}];
+/** نقاط لا يكتمل الرد بدونها، تُستخرج من كلام السائل نفسه بلا نموذج. */
+export const musts=q=>{const f=String(q).slice(0,6000).replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي'),o=[];
+  if(/(?:اعمل|يعمل|تعمل|نعمل|اتصرف|يتصرف|يفعل|افعل) ?(?:ايه|اي|ماذا)|ماذا (?:افعل|يفعل)|التصرف|موقف[يه]/.test(f))o.push('الخطوات العملية مرتبة، ومع كل خطوة ميعادها إن كان لها ميعاد في النصوص');
+  if(/انذار/.test(f))o.push('هل يلزم الرد على الإنذار، وبأي وسيلة، وما أثر السكوت عنه');
+  if(/تعويض/.test(f)&&/(?:رافع|رفع|بتطلب|يطلب|تطلب|بيطالب|يطالب|تطالب|ادعاء|انذار|بيقول|بتقول|عليا|ضدي)/.test(f))o.push('الرد على طلب التعويض نفسه: متى يُستحق، ومن عليه إثبات الخطأ والضرر وعلاقة السببية، وبماذا يدفعه المدعى عليه');
+  if(/(?:رافع|رفع|مرفوع|رفعت).{0,30}(?:دعو|قضي)/.test(f))o.push('أثر الدعوى القائمة على موقف السائل، وما يطلبه فيها أو يدفع به');
+  if((String(q).match(/[؟?]/g)||[]).length>1)o.push('كل سؤال من أسئلته على حدة');return o};
+const toWrite=(msgs,ev,talk)=>[...msgs.slice(0,-1),{role:'user',content:msgs.at(-1).content+(ev?'\n\nنصوص إضافية جمعها الباحث من القاعدة:\n'+ev:'')+talk+(M=>M.length?'\n\nلا يكتمل الرد إلا بهذه النقاط، كل نقطة في سطر مستقل بسندها، وما لا سند له في النصوص فاذكره في «فجوة»:\n'+M.map(x=>'- '+x).join('\n'):'')(musts(msgs.at(-1).content.split('\n\nنصوص')[0]))+'\n\n'+FORM}];
 /** رد واحد يتفق عليه المجلس: آراء في الوقت نفسه، ثم مسودة، ثم تصويت، ثم تعديل بما صح من الاعتراضات وتصويت ثانٍ. */
 async function agree(L,msgs,tools,{signal,step,max,onText}){
   C.ready(L);

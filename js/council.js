@@ -7,9 +7,9 @@ const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>b.toString
 /* ——— الحسابات: مفتاح لكل حساب، على هذا الجهاز وحده ——— */
 export const accounts=()=>mem('accounts')||[];
 export const baseOf=v=>VIA[v].relay?'/api/relay/'+v:VIA[v].base;
-export function addAccount(via,key,label){const L=accounts(),old=L.find(a=>a.via===via&&a.key===key);if(old)return old;const n=L.filter(a=>a.via===via).length,a={id:uid(),via,key,label:label||VIA[via].n+(n?` ${n+1}`:'')};mem('accounts',[...L,a]);return a}
-export function dropAccount(id){const a=accounts().find(x=>x.id===id);if(a?.via==='plan')fetch(VIA.plan.local+'/logout',{method:'POST'}).catch(()=>{});mem('accounts',accounts().filter(a=>a.id!==id));const S=seats();for(const k in S)if(S[k].acct===id){delete S[k].acct;delete S[k].via;delete S[k].model}mem('seats',S)}
-export const nameAccount=(id,label)=>mem('accounts',accounts().map(a=>a.id===id?{...a,label}:a));
+export function addAccount(via,key,label){const L=accounts(),old=L.find(a=>a.via===via&&a.key===key);if(old)return old;const n=L.filter(a=>a.via===via).length,a={id:uid(),via,key,label:label||VIA[via].n+(n?` ${n+1}`:'')};mem('accounts',[...L,a]);dispatchEvent(new Event('accounts'));return a}
+export function dropAccount(id){const a=accounts().find(x=>x.id===id);if(a?.via==='plan')fetch(VIA.plan.local+'/logout',{method:'POST'}).catch(()=>{});mem('accounts',accounts().filter(a=>a.id!==id));dispatchEvent(new Event('accounts'));const S=seats();for(const k in S)if(S[k].acct===id){delete S[k].acct;delete S[k].via;delete S[k].model}mem('seats',S)}
+export const nameAccount=(id,label)=>mem('accounts',accounts().map(a=>a.id===id?{...a,label}:a))&0||dispatchEvent(new Event('accounts'));
 /** الخدمة من شكل المفتاح. null إن كان الشكل مشتركًا بين أكثر من خدمة. */
 export const guess=k=>Object.keys(VIA).find(v=>VIA[v].pre?.test(k))||null;
 
@@ -21,7 +21,7 @@ export function seat(m,hub){const s=seats()[m.id]||{},A=accounts(),ways=Object.k
   let a=A.find(x=>x.id===s.acct&&m.ways[x.via]);if(!a)for(const w of ways){if(mem('owner')&&hub?.vias?.includes(w))break;a=A.find(x=>x.via===w);if(a)break}
   const via=a?.via||(hub?.vias?.find(v=>m.ways[v])),shared=!a&&!!via;if(!via)return{...m,at:'need'};
   const model=s.via===via&&s.model||resolve(m,via),paid=isPaid(via,model),on=s.on??!paid;
-  return{...m,at:on?'on':'off',via,model,paid,effort:s.effort||'medium',acct:a?.id||null,shared,label:nameOf(via,model),base:shared?CFG.api+'/functions/v1/think':baseOf(via),key:shared?CFG.key:a.key,hub:shared?1:0,room:via==='groq'?5200:0}}
+  return{...m,at:on?paid&&!shared&&full()?'cap':'on':'off',via,model,paid,effort:s.effort||'medium',acct:a?.id||null,shared,label:nameOf(via,model),base:shared?CFG.api+'/functions/v1/think':baseOf(via),key:shared?CFG.key:a.key,hub:shared?1:0,room:via==='groq'?5200:0}}
 export function table(hub){let L=MEMBERS.map(m=>seat(m,hub));
   // مفتاح Google وحده يكفي لمجلس: تُكمل نماذجه الأخرى العدد
   const on=L.filter(x=>x.at==='on'),g=on.find(x=>x.id==='gemini'&&x.via==='google');if(on.length<3&&g)for(const[id,model]of[['g2','gemini-4-hydrogen'],['g3','gemini-3.6-flash']])if(on.length<3&&model!==g.model&&seats()[id]?.on!==false){const x={...g,id,model,label:nameOf('google',model),n:nameOf('google',model),fill:1};on.push(x);L.push(x)}
@@ -47,7 +47,13 @@ const BAD=/batch|image|audio|codex|coder|embed|tts|whisper|veo|lyria|banana|guar
 const nice=id=>id.replace(/^~/,'').replace(/^.*\//,'').replace(/:free$/,'').split('-').map(w=>/^(gpt|glm)$/i.test(w)?w.toUpperCase():/^(\d|k\d|v\d)/.test(w)?w.toUpperCase():w[0]?.toUpperCase()+w.slice(1)).join(' ').replace(/^(GPT|GLM) /,'$1-');
 export const nameOf=(via,id)=>(CAT[via]||mem('cat:'+via)?.L||[]).find(x=>x.i===id)?.n||nice(id||'');
 const row=(via,id)=>(CAT[via]||mem('cat:'+via)?.L||[]).find(x=>x.i===id);
-const isPaid=(via,id)=>via==='openrouter'?!/:free$/.test(id):!!VIA[via].paid||via==='google'&&/neon|carbon/.test(id);
+/* سقف الصرف الشهري للنماذج المدفوعة: يُحسب من عدد الكلمات الفعلي وسعر الخدمة، ويقف المدفوع وحده عند بلوغه */
+const month=()=>new Date().toISOString().slice(0,7);
+export const cap=v=>{if(v!==undefined)mem('cap',v);return mem('cap')??500};
+export const spent=()=>{const s=mem('spend');return s?.m===month()?s.c:0};
+export const spend=(via,id,inn,outt)=>{if(!isPaid(via,id))return;const p=row(via,id)?.p||[3,15];mem('spend',{m:month(),c:spent()+(inn*p[0]+outt*p[1])/1e4})};
+export const full=()=>spent()>=cap();
+export const isPaid=(via,id)=>via==='openrouter'?!/:free$/.test(id):!!VIA[via].paid||via==='google'&&/neon|carbon/.test(id);
 export const effortsOf=(via,id)=>{const e=row(via,id)?.e;return e?.length?e.filter(x=>x!=='none'):via==='groq'?['low','medium','high']:via==='plan'?['low','medium','high','xhigh']:['deepseek','moonshot','dashscope','nvidia','anthropic','xai'].includes(via)?[]:via==='google'?['low','medium','high',...(/helium|neon|hydrogen/.test(id)?['xhigh']:[])]:['low','medium','high']};
 /** تكلفة تقريبية للسؤال الواحد بالسنت: رأي ثم تصويتان. */
 export const cents=(via,id)=>{const p=row(via,id)?.p;return p?Math.max(.1,(14000*p[0]+2600*p[1])/1e4):null};
